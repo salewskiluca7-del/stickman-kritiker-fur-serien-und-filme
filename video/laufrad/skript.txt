@@ -1,0 +1,13 @@
+{0}The treadmill was invented {2}to {3}punish {4}prisoners. {5}No {6}joke.
+{7}England, {8}eighteen eighteen. {9}In this prison, the prisoners just {10}sit around all day, {11}doing nothing.
+{12}An engineer named {13}William Cubitt sees this, {14}and has an {15}idea.
+{16}He builds a {17}giant {18}wheel, {19}with steps all around it. {20}You step up, {21}and the wheel turns down. {22}So you climb, and {23}climb, {24}and never reach the {25}top.
+{26}People called it {27}the {28}everlasting staircase.
+{30}Prisoners had to climb it for {31}six hours a day. {32}Fifteen minutes {33}on, {34}five minutes {35}off. {36}Side by side, {37}and no {38}talking.
+{40}In some prisons, they climbed over {41}two thousand meters a day. {42}That's the {43}Eiffel Tower. {44}Eight {45}times. {46}Every single day.
+{50}And what was it good for? {51}Sometimes, the wheel ground {52}corn, {53}or pumped {54}water. {55}And sometimes, {56}it did {57}nothing at all. {58}You just climbed.
+{60}Even the famous writer {61}Oscar Wilde had to {62}walk on it.
+{63}Many got {64}sick. {65}Some even {66}died. {67}Around nineteen hundred, Britain finally {68}got rid of it.
+{70}But the idea {71}came back. {72}In the late nineteen sixties, an American engineer built a treadmill for the {73}living room. {74}This time, to keep people {75}healthy.
+{80}And today? {81}Today, we {82}pay money every month, {83}for something that used to be a {84}punishment.
+{85}Well. At least {86}we're allowed to get {87}off.

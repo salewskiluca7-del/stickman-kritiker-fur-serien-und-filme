@@ -1,0 +1,203 @@
+// ---------- Zusatz-Overlays
+const PROD = new Image(); PROD.src = 'produkt.png';
+function dose(x, y, s, col, txt, rot = 0) {   // eigene generische Proteindose
+  o2.save(); o2.translate(x, y); o2.rotate(rot); o2.scale(s, s);
+  o2.beginPath(); o2.roundRect(-80, -100, 160, 190, 18); o2.fillStyle = col; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke();
+  o2.beginPath(); o2.roundRect(-88, -128, 176, 40, 12); o2.fillStyle = '#22242a'; o2.fill(); o2.stroke();
+  o2.beginPath(); o2.rect(-80, -40, 160, 70); o2.fillStyle = 'rgba(255,255,255,.9)'; o2.fill();
+  o2.font = '900 40px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.fillStyle = OL; o2.fillText(txt, 0, -5); o2.restore();
+}
+function handyRahmen(x, y, s, a, inhalt) {
+  if (a <= 0) return; const b = backOut(a * .3, .3); o2.save(); o2.globalAlpha = Math.min(1, a * 3); o2.translate(x, y); o2.scale(s * b, s * b);
+  o2.beginPath(); o2.roundRect(-250, -470, 500, 940, 60); o2.fillStyle = '#121418'; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.save(); o2.beginPath(); o2.roundRect(-226, -440, 452, 880, 40); o2.clip(); o2.fillStyle = '#f6f4f0'; o2.fillRect(-226, -440, 452, 880); inhalt(); o2.restore();
+  o2.beginPath(); o2.roundRect(-60, -432, 120, 26, 13); o2.fillStyle = '#121418'; o2.fill(); o2.restore();
+}
+function sterne(x, y, n, px = 30) { o2.font = `900 ${px}px Inter`; o2.textAlign = 'left'; o2.fillStyle = '#f5b301'; o2.fillText('★'.repeat(n), x, y); }
+function produktKarte(x, y, w, a, rot = 0) {
+  if (a <= 0 || !PROD.complete) return; const b = backOut(a * .3, .3), h = w * PROD.height / PROD.width;
+  o2.save(); o2.globalAlpha = Math.min(1, a * 3); o2.translate(x, y); o2.rotate(rot); o2.scale(b, b);
+  o2.shadowColor = 'rgba(0,0,0,.45)'; o2.shadowBlur = 30; o2.shadowOffsetY = 12; o2.drawImage(PROD, -w / 2, -h / 2, w, h); o2.restore();
+}
+function badge(txt, x, y, t, t0, bg = '#fff', farbe = OL, px = 64) {
+  const d = t - t0; if (d < 0) return; const b = backOut(d, .2), dx = (1 - Math.min(1, d / .25)) * 300;
+  o2.save(); o2.translate(x + dx, y); o2.scale(b, b); o2.font = `900 ${px}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle';
+  const w = o2.measureText(txt).width + 110, h = px * 1.55;
+  o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, h / 2); o2.fillStyle = bg; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke();
+  o2.beginPath(); o2.arc(-w / 2 + h / 2, 0, h * .3, 0, 7); o2.fillStyle = '#2fae5a'; o2.fill(); o2.lineWidth = 7; o2.strokeStyle = '#fff'; o2.beginPath(); o2.moveTo(-w / 2 + h / 2 - 14, 0); o2.lineTo(-w / 2 + h / 2 - 3, 12); o2.lineTo(-w / 2 + h / 2 + 16, -12); o2.stroke();
+  o2.fillStyle = farbe; o2.fillText(txt, 22, 4); o2.restore();
+}
+function staub(x, y, t, t0, col = 'rgba(220,215,205,', n = 14) { const d = t - t0; if (d < 0 || d > 1.2) return; o2.save(); for (let i = 0; i < n; i++) { const a = i / n * 6.28 + i, r = 30 + d * (180 + (i % 4) * 60); o2.globalAlpha = Math.max(0, 1 - d / 1.2) * .9; o2.beginPath(); o2.arc(x + Math.cos(a) * r, y + Math.sin(a) * r * .7 - d * 60, 26 + d * 40 + (i % 3) * 10, 0, 7); o2.fillStyle = col + '1)'; o2.fill(); } o2.restore(); }
+function kalender(x, y, s, txt, t, t0) { const d = t - t0; if (d < 0) return; const b = backOut(d, .2); o2.save(); o2.translate(x, y); o2.rotate(-.08); o2.scale(s * b, s * b);
+  o2.beginPath(); o2.roundRect(-110, -100, 220, 210, 16); o2.fillStyle = '#fff'; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke(); o2.beginPath(); o2.roundRect(-110, -100, 220, 64, [16, 16, 0, 0]); o2.fillStyle = '#e0303a'; o2.fill(); o2.stroke();
+  for (const sx of [-60, 60]) { o2.beginPath(); o2.roundRect(sx - 8, -122, 16, 44, 8); o2.fillStyle = '#555'; o2.fill(); o2.lineWidth = 6; o2.stroke(); }
+  o2.font = '900 46px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.fillStyle = OL; o2.fillText(txt, 0, 40); o2.restore(); }
+function pfeilRunter(x, y, t, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = Math.min(1, a); o2.translate(x, y + Math.sin(t * 8) * 18); o2.beginPath(); o2.moveTo(-50, -80); o2.lineTo(50, -80); o2.lineTo(50, 0); o2.lineTo(100, 0); o2.lineTo(0, 100); o2.lineTo(-100, 0); o2.lineTo(-50, 0); o2.closePath(); o2.fillStyle = '#ff2d55'; o2.fill(); o2.lineWidth = 12; o2.strokeStyle = OL; o2.stroke(); o2.restore(); }
+function tippen(x, y, t, t0) { const d = t - t0; if (d < 0 || d > .7) return; o2.save(); o2.globalAlpha = 1 - d / .7; o2.beginPath(); o2.arc(x, y, 30 + d * 160, 0, 7); o2.lineWidth = 12; o2.strokeStyle = '#fff'; o2.stroke(); o2.restore(); }
+function boxFlug(t, t0) { const d = t - t0; if (d < 0) return; const k = Math.min(1, d / .7); o2.save(); o2.translate(lerp(540, 900, k * k), lerp(1100, 300, k) - Math.sin(k * Math.PI) * 120); o2.rotate(k * .6); o2.globalAlpha = 1 - Math.max(0, (d - .8) / .3);
+  o2.beginPath(); o2.rect(-90, -70, 180, 140); o2.fillStyle = '#c8955a'; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke(); o2.fillStyle = '#e6c08a'; o2.fillRect(-20, -70, 40, 140); o2.strokeRect(-20, -70, 40, 140); o2.restore(); }
+
+// ---------- Figuren
+const HELD = new Figur('sportler', 1.8, { haar: '#3a2418' });
+const buff = [new Figur('sportler', 1.86, { haar: '#1a1410', farbe: '#7a1c22' }), new Figur('sportler', 1.82, { haar: '#8a5a2a', farbe: '#2a5a7a' })];
+const sportin = new Figur('frau', 1.68, { hut: null, farbe: '#d8406a', aermel: '#d8406a', haar: '#2a1c18' });
+const ALLE = [HELD, ...buff, sportin];
+
+const S = {};
+[14, 24, 30, 39, 47, 58, 69, 80, 85, 99, 109].forEach((w, i) => S['s' + (i + 2)] = Wt(w) - .2);
+S.END = We(WORTE.length - 1) + 1.3;
+window.S = S; window.CAM = cam;
+const G = P.GYM, SD = P.STUDIO;
+const BANK = { y: .5, boden: 0 };
+const FLEX = { armV: [1.9, 1.4], handV: 'faust', armH: [-1.9, -1.4], handH: 'faust' };
+const TRINK = (k) => ({ armV: [lerp(.6, 2.55, k), lerp(-.4, -2.0, k)], itemV: 'shaker' });
+const kopfP = (f) => f.mesh.position.clone().add(V(0, f.H * .82, 0));
+
+window.renderAt = function (t) {
+  T = t; o2.clearRect(0, 0, 1080, 1920); LATER.length = 0;
+  let flash = 0, rotv = 0, fade = 0, vig = .5, mono = 0, sep = 0; grade.uniforms.uFlashFarbe.value.setRGB(1, 1, 1);
+  const w = { platten: 1 };
+  for (const f of ALLE) f.hide();
+  stimmung('gym');
+  const HP = Wp(G, -6.4, 0, -2.2);   // vor dem Spiegel
+
+  if (t < S.s2) {
+    // HOOK: Kamerafahrt an der Hantelablage vorbei zum Helden am Spiegel
+    const u = sm(t / 2.4);
+    const flex = ss((t - Wt(10) + .3) / .4);
+    HELD.set(HP, V(-1, 0, .3), { ...(flex > .5 ? FLEX : { armV: [.25, -.15], armH: [-.2, .1] }), muskel: 0, look: [.15, 0], mund: flex > .5 ? { smile: -.6 } : { smile: -.2 }, brauen: .6, halb: .2, tilt: flex > .5 ? .05 : 0 });
+    buff[0].set(Wp(G, -4.0, 0, -6.4), V(1, 0, .4), { muskel: 1, armV: [1.4 + Math.sin(t * 3) * .5, -2.2 - Math.sin(t * 3) * .5], itemV: 'hantel', handV: 'faust', armH: [-.3, .2], look: [.4, 0] });
+    const pos = bahn([V(-.8, 1.4, -7.2), V(-2.4, 1.5, -3.2), V(-4.5, 1.45, -1.5)], u);
+    const ziel = V(lerp(-3.2, -6.3, u), lerp(.9, 1.35, u), lerp(-9.2, -2.2, u));
+    kamera(pos, ziel, 46, .004, pos.distanceTo(HP));
+    D(() => { kalender(800, 380, .85, 'MONTH 6', t, Wt(7) - .1);
+      if (t > Wt(12) - .1) stempelPop('NO GAINS', 420, 330, t, Wt(12) - .1, { px: 120, dauer: S.s2 - Wt(12) + .2 }); });
+  } else if (t < S.s3) {
+    // Jedes Proteinpulver probiert … schmeckt wie Kreide
+    const u = (t - S.s2) / (S.s3 - S.s2), tr = ss((t - Wt(20)) / .35) * (1 - ss((t - Wt(23) + .05) / .2)), ekel = ss((t - Wt(23) + .1) / .2);
+    HELD.set(Wp(G, -5.2, 0, -1.5), V(1, 0, .3), { sitzAuf: BANK, armV: TRINK(tr).armV, itemV: 'shakerW', armH: [.35, -.2], muskel: 0, look: [.3, 0], augen: ekel > .5 ? 'zu' : undefined, mund: ekel > .5 ? { art: 'grimasse', auf: .5 } : { smile: -.1 }, brauen: .7, tilt: ekel * .12, lean: -ekel * .1 });
+    const pos = V(G.x - 3.2 + u * .3, 1.25, G.z - .2 - u * .3); kamera(pos, Wp(G, -5.1, 1.05, -1.6), 48, .004, pos.distanceTo(Wp(G, -5.2, 1, -1.5)));
+    flash = (1 - ss((t - S.s2) / .2)) * .5;
+    D(() => { if (t < Wt(19)) { [['#d8402a', 'WHEY'], ['#2a7ad8', 'MASS'], ['#2fae5a', 'ISO']].forEach(([c, l], i) => { const d = t - Wt(16) - i * .15; if (d > 0) { o2.save(); const b = backOut(d, .2); o2.translate(250 + i * 290, 520); o2.scale(b, b); dose(0, 0, 1.0, c, l, (i - 1) * .1); o2.restore(); } }); }
+      const [mx, my] = proj(kopfP(HELD).add(V(.15, 0, 0)));
+      if (t > Wt(23) - .1) { staub(mx, my, t, Wt(23) - .1); pop('CHALK', 540, 340, t, Wt(23) - .1, { px: 150, farbe: '#d6d2c8', dauer: S.s3 - Wt(23) + .1, steig: 2, wackel: true }); } });
+  } else if (t < S.s4) {
+    // Viel zu teuer
+    const u = (t - S.s3) / (S.s4 - S.s3), schock = ss((t - Wt(27)) / .2);
+    HELD.set(HP.clone().add(V(1, 0, .6)), V(1, 0, .2), { armV: [1.5, -1.6], itemV: 'handy', armH: [schock * 1.2, -schock * 1.5], handH: 'fuenf', muskel: 0, augen: schock > .5 ? 'gross' : undefined, mund: schock > .5 ? { art: 'o', auf: .7 } : { smile: 0 }, brauen: .8, lean: -schock * .08, schweiss: schock });
+    const pos = Wp(G, -3.3, 1.4, -.9 + u * .2); kamera(pos, Wp(G, -5.4, 1.3, -1.6), 46, .004, 2.4);
+    flash = (1 - ss((t - S.s3) / .2)) * .5;
+    D(() => { handyRahmen(770, 760, .62, (t - S.s3) * 3, () => { dose(0, -120, 1.5, '#7a3ad8', 'PREMIUM'); o2.font = '900 96px Inter'; o2.textAlign = 'center'; o2.fillStyle = '#e0202a'; o2.fillText('59,99 €', 0, 220); o2.font = '700 34px Inter'; o2.fillStyle = '#666'; o2.fillText('for 500 g', 0, 280); });
+      if (t > Wt(28) - .1) stempelPop('WAY TOO EXPENSIVE', 540, 300, t, Wt(28) - .1, { px: 90, dauer: S.s4 - Wt(28) + .2 }); });
+  } else if (t < S.s5) {
+    // … und den hier bekommst du nicht mal runter
+    const tr = ss((t - Wt(31)) / .3), wuerg = ss((t - Wt(36)) / .2);
+    HELD.set(Wp(G, -5.2, 0, -1.5), V(1, 0, .3), { sitzAuf: BANK, armV: wuerg > .5 ? [.9, -1.0] : TRINK(tr).armV, itemV: 'shakerW', armH: wuerg > .5 ? [1.3, -2.0] : [.35, -.2], handH: 'fuenf', muskel: 0, augen: wuerg > .5 ? 'zu' : tr > .8 ? 'gross' : undefined, mund: wuerg > .5 ? { art: 'grimasse', auf: .8 } : { smile: -.2 }, brauen: .9, tilt: wuerg * -.15, lean: wuerg * .15, schweiss: wuerg });
+    const sh = wuerg > 0 && wuerg < 1 ? Math.sin(t * 90) * .02 : 0;
+    const pos = V(G.x - 3.5 + sh, 1.22, G.z - .7); kamera(pos, Wp(G, -5.1, 1.15, -1.5), 42, .006, pos.distanceTo(Wp(G, -5.2, 1, -1.5)));
+    flash = (1 - ss((t - S.s4) / .2)) * .5;
+    D(() => { const [mx, my] = proj(kopfP(HELD).add(V(.2, -.05, 0))); if (t > Wt(37)) staub(mx, my, t, Wt(37), 'rgba(170,200,140,', 10);
+      if (t > Wt(37) - .1) pop('EW!', 540, 360, t, Wt(37) - .1, { px: 170, farbe: '#9ad86a', dauer: S.s5 - Wt(37) + .1, steig: 2, wackel: true }); });
+  } else if (t < S.s6) {
+    // Dann fand ich das hier (Handy)
+    const zoom = Wt(41) - .1, u = sm((t - S.s5) / (zoom - S.s5));
+    HELD.set(Wp(G, -5.2, 0, -1.5), V(1, 0, .3), { sitzAuf: BANK, armV: [1.5, -1.7], itemV: 'handy', armH: [.35, -.2], muskel: 0, look: [.3, -.2], augen: t > zoom - .2 ? 'gross' : undefined, mund: t > zoom - .2 ? { art: 'o', auf: .4 } : { smile: -.1 }, brauen: .3, halb: t > zoom - .2 ? 0 : .3 });
+    const pos = V(G.x - 3.6 - u * .9, 1.3, G.z - .6 - u * .5); kamera(pos, Wp(G, -5.0, 1.1, -1.5), 46 - u * 8, .004, pos.distanceTo(Wp(G, -5.2, 1, -1.5)));
+    flash = (1 - ss((t - S.s5) / .2)) * .5;
+    D(() => { const k = ss((t - zoom) / .35); if (k > 0) { o2.fillStyle = `rgba(0,0,0,${k * .5})`; o2.fillRect(0, 0, 1080, 1920);
+        handyRahmen(540, 900, lerp(.5, 1.0, k), k * 3, () => { if (PROD.complete) { const pw = 380, ph = pw * PROD.height / PROD.width; o2.drawImage(PROD, -pw / 2, -360, pw, ph); }
+          o2.textAlign = 'left'; o2.font = '900 34px Inter'; o2.fillStyle = OL; o2.fillText('Clearly Protein', -190, 130); o2.fillText('Iced Coffee', -190, 172); sterne(-190, 222, 5, 34);
+          o2.beginPath(); o2.roundRect(-190, 290, 380, 80, 40); o2.fillStyle = '#ff2d55'; o2.fill(); o2.font = '900 36px Inter'; o2.textAlign = 'center'; o2.fillStyle = '#fff'; o2.fillText('SHOP NOW', 0, 342); });
+        if (t > Wt(43) - .1) pop('FOUND IT!', 540, 300, t, Wt(43) - .1, { px: 110, farbe: '#ffd23f', dauer: S.s6 - Wt(43) + .1, steig: 2 }); } });
+  } else if (t < S.s8) {
+    // Produktstudio: Inhaltsstoffe + Laktase
+    stimmung('studio');
+    const u = (t - S.s6) / (S.s8 - S.s6), a = lerp(-.55, .5, sm(u)), r = lerp(3.9, 3.0, sm(u));
+    const pos = V(SD.x + Math.sin(a) * r, lerp(1.75, 1.5, u), SD.z + Math.cos(a) * r);
+    kamera(pos, V(SD.x, 1.42, SD.z), 44, .003, r);
+    w.pouchRot = a * .6;
+    flash = (1 - ss((t - S.s6) / .25)) * .7 + (t > S.s7 ? (1 - ss((t - S.s7) / .2)) * .3 : 0);
+    D(() => { if (t < S.s7) { badge('21 G PROTEIN', 540, 270, t, Wt(47) - .1, '#fff', OL, 66); badge('GRASS-FED WHEY', 540, 400, t, Wt(51) - .1, '#fff', OL, 66); badge('COLOMBIAN ARABICA', 540, 530, t, Wt(55) - .1, '#fff', OL, 62); }
+      else { badge('+ LACTASE', 540, 290, t, Wt(61) - .1, '#ffd23f', OL, 80);
+        if (t > Wt(63) - .1) box2('helps break down lactose', ss((t - Wt(63) + .1) / .2), 540, 440, '#2a2440', 56, '#fff'); }
+      if (t > S.s6 + .1 && t < Wt(47) - .1) box2('CLEARLY', ss((t - S.s6 - .1) / .2), 540, 300, '#3a2418', 110, '#fff'); });
+  } else if (t < S.s9) {
+    // Der Preis … unglaublich
+    const preis = Wt(74) - .1, k = ss((t - preis) / .2);
+    HELD.set(Wp(G, -5.2, 0, -1.5), V(1, 0, .3), { sitzAuf: BANK, armV: [1.5, -1.7], itemV: 'handy', armH: k > .5 ? [2.6, -2.4] : [.35, -.2], handH: 'fuenf', muskel: 0, look: [.2, -.1], augen: k > .5 ? 'gross' : undefined, mund: k > .5 ? { art: 'o', auf: .9 } : { smile: .1 }, brauen: k * .2 - .2, brauenHoch: k * 14, lean: -k * .12, tilt: Math.sin(t * 7) * .04 * k });
+    const pos = V(G.x - 3.5 - k * .25, 1.3, G.z - .9 - k * .2); kamera(pos, Wp(G, -5.15, 1.25, -1.5), 46 - k * 6, .005, pos.distanceTo(Wp(G, -5.2, 1, -1.5)));
+    flash = (1 - ss((t - S.s8) / .2)) * .5 + puls(t, preis, .12) * .4;
+    D(() => { if (t > preis) { zoomlinien(540, 900, t, preis); geldregen(t, preis, .9); }
+      if (t > Wt(77) - .1) pop('THAT CHEAP?!', 540, 330, t, Wt(77) - .1, { px: 120, farbe: '#ffd23f', dauer: S.s9 - Wt(77) + .1, steig: 2, wackel: true }); });
+  } else if (t < S.s10) {
+    // Sofort bestellt
+    const u = (t - S.s9) / (S.s10 - S.s9);
+    HELD.set(Wp(G, -5.2, 0, -1.5), V(1, 0, .3), { sitzAuf: BANK, armV: [1.5, -1.7], itemV: 'handy', armH: [1.6, -1.4], handH: 'finger', muskel: 0, mund: { art: 'grinsen' }, look: [.2, -.1] });
+    const pos = V(G.x - 3.6, 1.3, G.z - .8); kamera(pos, Wp(G, -5.15, 1.2, -1.5), 44, .004, 1.8);
+    D(() => { o2.fillStyle = 'rgba(0,0,0,.45)'; o2.fillRect(0, 0, 1080, 1920);
+      handyRahmen(540, 900, .95, 1, () => { if (PROD.complete) { const pw = 300, ph = pw * PROD.height / PROD.width; o2.drawImage(PROD, -pw / 2, -380, pw, ph); }
+        const ok = t > Wt(81) - .05; o2.beginPath(); o2.roundRect(-190, 200, 380, 100, 50); o2.fillStyle = ok ? '#2fae5a' : '#ff2d55'; o2.fill(); o2.font = '900 44px Inter'; o2.textAlign = 'center'; o2.fillStyle = '#fff'; o2.fillText(ok ? 'ORDERED ✓' : 'ORDER NOW', 0, 265); });
+      tippen(540, 1155, t, Wt(81) - .05); boxFlug(t, Wt(82)); });
+    flash = (1 - ss((t - S.s9) / .15)) * .4;
+  } else if (t < S.s11) {
+    // Nach jedem Training: schmeckt wie Eiskaffee
+    const u = (t - S.s10) / (S.s11 - S.s10), tr = ss((t - Wt(87)) / .3) * (1 - ss((t - Wt(91)) / .3)) + ss((t - Wt(95)) / .3);
+    HELD.set(HP.clone().add(V(.8, 0, .9)), V(1, 0, .2), { armV: TRINK(tr).armV, itemV: 'shaker', armH: tr > .5 ? [1.2, -1.5] : [.3, -.2], handH: tr > .5 ? 'thumb' : undefined, muskel: .25, schweiss: .6, augen: tr > .6 ? 'zu' : undefined, mund: { art: tr > .6 ? 'grinsen' : 'grinsen', smile: .8 }, look: [.3, 0], tilt: Math.sin(t * 2) * .03 });
+    sportin.set(Wp(G, -3.4, 0, -6.5), V(-1, 0, .2), { walk: .8, phase: t * 7, armV: [.3 + Math.sin(t * 7) * .3, -.3], armH: [.3 - Math.sin(t * 7) * .3, -.3] });
+    const pos = Wp(G, lerp(-3.5, -3.8, sm(u)), 1.4, lerp(.2, -.2, sm(u))); kamera(pos, Wp(G, -5.6, 1.3, -1.3), 46, .004, pos.distanceTo(Wp(G, -5.6, 1.3, -1.3)));
+    flash = (1 - ss((t - S.s10) / .2)) * .5;
+    D(() => { if (t > Wt(87) - .1 && t < Wt(92) - .1) box2('AFTER EVERY WORKOUT', ss((t - Wt(87) + .1) / .2), 540, 300, '#2a2440', 76, '#fff');
+      if (t > Wt(96) - .1) { pop('TASTES LIKE', 540, 280, t, Wt(96) - .1, { px: 90, farbe: '#fff', dauer: S.s11 - Wt(96) + .1, steig: 2 }); pop('ICED COFFEE', 540, 390, t, Wt(97) - .1, { px: 120, farbe: '#e8b070', dauer: S.s11 - Wt(97) + .1, steig: 2 }); herz(860, 560, .6, t, Wt(98) - .1, 1.2, true); }
+      produktKarte(230, 1500, 280, (t - S.s10 - .3) * 2, .08); });
+  } else if (t < S.s12) {
+    // Fortschritte: Muskeln wachsen, mehr Gewicht
+    const u = (t - S.s11) / (S.s12 - S.s11), mitte = S.s11 + (S.s12 - S.s11) * .5;
+    if (t < mitte) {
+      const k = (t - S.s11) / (mitte - S.s11), curl = (Math.sin(t * 9) + 1) / 2;
+      HELD.set(Wp(G, 2.5 + .9, 0, -4.2), V(-1, 0, .3), { muskel: lerp(.2, .75, k), armV: [lerp(.3, 1.9, curl), lerp(-.1, -2.6, curl)], itemV: 'hantel', handV: 'faust', armH: [-.3, .2], mund: { art: 'grinsen' }, brauen: .5, schweiss: .5, look: [-.2, 0] });
+      w.platten = 1 + Math.floor(k * 3.99);
+      const pos = Wp(G, 2.0 + k * .2, 1.35, -1.9 + k * .3); kamera(pos, Wp(G, 3.35, 1.15, -4.2), 48, .003, 2.5);
+      flash = (1 - ss((t - S.s11) / .2)) * .5;
+      D(() => { const wk = ['WEEK 2', 'WEEK 4', 'WEEK 8', 'WEEK 12'][Math.min(3, Math.floor(k * 4))]; kalender(820, 380, .85, wk, t, S.s11 + .05); speedlines(t, .3); });
+    } else {
+      const k = sm((t - mitte) / (S.s12 - mitte));
+      HELD.set(HP, V(-1, 0, .3), { ...FLEX, muskel: 1, mund: { art: 'grinsen' }, brauen: -.2, tilt: .05, look: [.2, 0] });
+      buff[1].set(Wp(G, -5.5, 0, -3.6), V(-1, 0, .5), { muskel: .9, armV: [1.4, -1.6], armH: [-1.2, 1.5], handV: 'fuenf', handH: 'fuenf', mund: { art: 'o', auf: .5 }, augen: 'gross', look: [-.5, 0] });
+      sportin.set(Wp(G, -5.3, 0, -.9), V(-1, 0, -.2), { armV: [1.3, -1.8], armH: [1.2, -1.6], handV: 'fuenf', mund: { art: 'o', auf: .4 }, augen: 'gross', look: [-.4, 0] });
+      const pos = Wp(G, lerp(-3.7, -4.3, k), lerp(1.25, 1.35, k), lerp(-1.2, -1.7, k)); kamera(pos, Wp(G, -6.2, 1.45, -2.2), 50, .004, pos.distanceTo(HP));
+      flash = (1 - ss((t - mitte) / .2)) * .7;
+      D(() => { pop('GAINS!', 540, 330, t, Wt(108) - .1, { px: 170, farbe: '#ffd23f', dauer: S.s12 - Wt(108) + .1, steig: 2, wackel: true }); funkeln(540, 900, t, 1); });
+    }
+  } else {
+    // CTA: Studio, Held mit Shaker neben dem Produkt
+    stimmung('studio');
+    const u = (t - S.s12) / (S.END - S.s12);
+    HELD.set(Wp(SD, -1.0, 0, .95), V(1, 0, .2), { muskel: 1, armV: [1.2, -1.5], itemV: 'shaker', armH: [-1.9, -1.4], handH: 'faust', mund: { art: 'grinsen' }, look: [0, 0], tilt: Math.sin(t * 2) * .03 });
+    w.pouchRot = .15 + Math.sin(t * .8) * .08;
+    const pos = V(SD.x + lerp(-.75, -.85, sm(u)), lerp(1.55, 1.5, u), SD.z + lerp(3.9, 3.5, sm(u))); kamera(pos, V(SD.x - .55, 1.35, SD.z + .45), 54, .002, 3.0);
+    flash = (1 - ss((t - S.s12) / .25)) * .6;
+    D(() => { box2('DEALS IN THE TIKTOK SHOP', ss((t - Wt(111) + .1) / .2), 540, 300, '#ff2d55', 70, '#fff');
+      if (t > Wt(119) - .1) { pop('TAP THE LINK', 540, 1500, t, Wt(119) - .1, { px: 100, farbe: '#fff', dauer: S.END - Wt(119) + .1, steig: 0 }); pfeilRunter(540, 1690, t, (t - Wt(119)) * 4); } });
+    fade = ss((t - (S.END - .45)) / .4);
+  }
+
+  P.animWelt(t, w);
+  for (const f of ALLE) if (f.pend) { f._set(...f.pend); f.pend = null; }
+  const fokus = cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(5));
+  { const z = SDIR.clone().negate(), x = new THREE.Vector3(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x);
+    const tx = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+    const a = Math.round(fokus.dot(x) / tx) * tx, b = Math.round(fokus.dot(y) / tx) * tx, c = fokus.dot(z);
+    fokus.copy(x.multiplyScalar(a)).add(y.multiplyScalar(b)).add(z.multiplyScalar(c)); }
+  sun.target.position.copy(fokus); sun.position.copy(fokus).addScaledVector(SDIR, 60); sun.target.updateMatrixWorld();
+  grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = Math.min(1, flash); grade.uniforms.uRot.value = rotv; grade.uniforms.uFade.value = fade; grade.uniforms.uVig.value = vig; grade.uniforms.uSepia.value = sep; grade.uniforms.uMono.value = mono;
+  composer.render();
+  for (const f of LATER) f();
+  untertitel(t);
+};
+
+function puls(t, t0, d = .35) { return ss((t - t0) / .08) * (1 - ss((t - t0 - d) / .15)); }
+await document.fonts.load('900 100px Inter');
+await new Promise(r => PROD.complete ? r() : PROD.onload = r);
+window.renderAt(0);
+window.ready = true;
+</script></body></html>

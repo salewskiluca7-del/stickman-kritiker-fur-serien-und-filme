@@ -1,0 +1,5 @@
+t=eval(open('teile.py').read()); s=open('sets.js').read()
+for k,v in dict(GYM=t['gym'],GISS=t['giss'],M4=t['m4'],FLAMME=t['flamme'],STRAHL=t['strahl'],TEIL=t['teil']).items(): s=s.replace('@'+k+'@',v)
+open('welt.js','w').write(t['kopf']+'\n'+s)
+m=open('../pulver_en/main.js').read(); a=m.index('const SZ = ['); e=m.index('const ENDE')
+open('main.js','w').write(m[:a]+open('szenen.js').read()+m[e:])

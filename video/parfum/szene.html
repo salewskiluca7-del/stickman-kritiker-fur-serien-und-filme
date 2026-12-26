@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}#gl,#ov{position:absolute;left:0;top:0;width:720px;height:1280px}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<canvas id="gl"></canvas><canvas id="ov" width="1080" height="1920"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import * as W from './meer.js';
+import * as P from './parfum.js';
+import { figur, CW, CH, OL } from './figur.js';
+
+const PR = window.PR ?? 1.5;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(PR); renderer.setSize(720, 1280, false);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(50, 720 / 1280, .15, 600);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ss = x => { x = cl(x); return x * x * (3 - 2 * x); };
+const sm = x => { x = cl(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const blink = (t, o = 0) => { const p = (t + o) % 3.4; return p < .14 ? Math.sin(p / .14 * Math.PI) : 0; };
+
+// ---------- Licht
+const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04;
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 220 }); scene.add(sun, sun.target);
+const hemi = new THREE.HemisphereLight('#fff', '#888', 1); scene.add(hemi);
+const pm = new THREE.PMREMGenerator(renderer);
+const STIMMUNG = {};
+for (const [k, rot] of [['tag', -.9], ['abend', 3.14], ['nacht', 2.2]]) { const t = W.himmel(k); STIMMUNG[k] = { bg: t, env: pm.fromEquirectangular(t).texture, rot }; }
+const PRESET = {
+  flur: { h: 'tag', dir: V(.3, 1, .5), col: '#fff4e4', i: 1.2, hs: '#f4f0e8', hg: '#6a6050', hi: 1.0, fog: '#d8d2c6', fd: .01, exp: 1.05, env: .55 },
+  studio: { h: 'nacht', dir: V(.3, 1, .6), col: '#ffffff', i: .3, hs: '#3a3248', hg: '#08070c', hi: .3, fog: '#08070c', fd: .01, exp: 1.1, env: .9 },
+};
+scene.fog = new THREE.FogExp2('#cfe2ef', .003);
+let SDIR = V(0, 1, 0);
+function stimmung(k) {
+  const p = PRESET[k], s = STIMMUNG[p.h];
+  scene.background = s.bg; scene.environment = s.env; scene.backgroundRotation.set(0, s.rot, 0); scene.environmentRotation.set(0, s.rot, 0); scene.environmentIntensity = p.env;
+  sun.color.set(p.col); sun.intensity = p.i; hemi.color.set(p.hs); hemi.groundColor.set(p.hg); hemi.intensity = p.hi;
+  scene.fog.color.set(p.fog); scene.fog.density = p.fd; renderer.toneMappingExposure = p.exp; SDIR = p.dir.clone().normalize();
+}
+
+// ---------- Welt
+const H = P.welt(scene);
+let T = 0;
+class Figur {
+  constructor(typ, H, extra = {}) {
+    this.typ = typ; this.H = H; this.extra = extra;
+    this.c = document.createElement('canvas'); this.c.width = CW; this.c.height = CH; this.g = this.c.getContext('2d');
+    this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
+    const w = H * CW / CH, geo = new THREE.PlaneGeometry(w, H); geo.translate(0, H / 2 - H * .024, 0);
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, alphaTest: .08, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    this.mesh.castShadow = true;
+    this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.tex, alphaTest: .5 });
+    scene.add(this.mesh);
+    const bc = document.createElement('canvas'); bc.width = bc.height = 64; const bx = bc.getContext('2d'); const gr = bx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); bx.fillStyle = gr; bx.fillRect(0, 0, 64, 64);
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(.9, .5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false })); this.blob.rotation.x = -Math.PI / 2; scene.add(this.blob);
+  }
+  set(...a) { this.pend = a; }
+  _set(p, dir, o, tint = 1) {
+    p = p.clone(); o = { ...o };
+    const s = .86 * this.H / 1024;
+    let blobX = 0;
+    if (o.sitzAuf) { const { y, boden } = o.sitzAuf; o.sitz = true; o.bein = (y - boden) / s - 3; p.y = y - .8393 * this.H + 778 * s; o.boden = boden; o.bob = (o.bob ?? Math.sin(T * 2.3 + this.H * 5) * 3) * .5; blobX = 175 * s; }
+    this.mesh.visible = true; this.blob.visible = !o.keinBlob;
+    this.mesh.position.copy(p);
+    const dx = cam.position.x - p.x, dz = cam.position.z - p.z; this.mesh.rotation.y = Math.atan2(dx, dz);
+    const right = new THREE.Vector3(); cam.getWorldDirection(right); right.cross(cam.up).normalize();
+    const flip = dir.dot(right) < 0;
+    const fr = right.clone().multiplyScalar(flip ? -blobX : blobX);
+    this.blob.position.set(p.x + fr.x, (o.boden ?? p.y) + .015, p.z + fr.z); this.blob.scale.set(o.sitz ? 1.1 : 1, 1, 1);
+    this.g.clearRect(0, 0, CW, CH);
+    figur(this.g, { typ: this.typ, flip, t: T, blink: blink(T, this.H * 7), bob: Math.sin(T * 2.3 + this.H * 5) * 4, ...this.extra, ...o });
+    this.tex.needsUpdate = true; this.mesh.material.color.setScalar(tint);
+  }
+  hide() { this.mesh.visible = this.blob.visible = false; this.pend = null; }
+}
+
+// ---------- Post
+const rtMS = new THREE.WebGLRenderTarget(720 * PR, 1280 * PR, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, rtMS); composer.setPixelRatio(PR); composer.setSize(720, 1280);
+composer.addPass(new RenderPass(scene, cam));
+const bokeh = new BokehPass(scene, cam, { focus: 5, aperture: .003, maxblur: .007 }); composer.addPass(bokeh);
+const bloom = new UnrealBloomPass(new THREE.Vector2(720, 1280), .4, .5, .95); composer.addPass(bloom);
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRot: { value: 0 }, uFade: { value: 0 }, uVig: { value: .62 }, uSepia: { value: 0 }, uMono: { value: 0 }, uFlashFarbe: { value: new THREE.Color(1, 1, 1) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uFlash, uRot, uFade, uVig, uSepia, uMono; uniform vec3 uFlashFarbe; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uT*37.)*43758.5453); }
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 q = vUv-.5; float r = length(q*vec2(1.,.75));
+      float v = smoothstep(.85,.25,r); c.rgb *= mix(uVig, 1., v);
+      float l = dot(c.rgb, vec3(.299,.587,.114)); vec3 sep = vec3(l)*vec3(1.12,.92,.66) + vec3(.03,.01,0.);
+      c.rgb = mix(c.rgb, sep, uSepia); c.rgb *= mix(1., mix(.55, 1., v), uSepia);
+      c.rgb = mix(c.rgb, c.rgb*vec3(1.3,.35,.3), uRot*(.35 + .65*smoothstep(.2,.8,r)));
+      c.rgb += (h(vUv*vec2(1080.,1920.))-.5)*(.012 + uSepia*.05);
+      { float lm = dot(c.rgb, vec3(.299,.587,.114)); vec2 px = vUv*vec2(1080.,1920.); vec2 cel = mod(px, 9.) - 4.5; float dotR = (1. - lm) * 5.2; float ht = smoothstep(dotR + .8, dotR - .8, length(cel)); float ink = lm > .78 ? 1. : (lm < .12 ? 0. : 1. - ht * .9); c.rgb = mix(c.rgb, vec3(ink) * vec3(1., .99, .96), uMono); }
+      c.rgb = mix(c.rgb, uFlashFarbe, uFlash); c.rgb *= 1.-uFade; gl_FragColor = c; }`
+}); composer.addPass(grade);
+composer.addPass(new OutputPass());
+
+// ---------- Overlay
+const ov = document.getElementById('ov'), o2 = ov.getContext('2d');
+const WORTE = await (await fetch('woerter.json')).json();
+const Wt = i => WORTE[i][1], We = i => WORTE[i][2];
+const GOLD = new Set(['Bro...', 'that?', 'notices.', 'Nobody', 'fix.', 'Three', 'gift', 'set.', 'Eighty', 'Oud', 'Sky', 'g.o.a.t...', 'main', 'character.', 'Christmas', 'yourself.', 'special', 'deals', 'TikTok', 'Shop.', 'link'])
+const UT_Y = 1290;
+const GRP = []; { let i = 0; while (i < WORTE.length) { const g = [i]; const Ln = s => s.replace(/[^\p{L}0-9]/gu, '').length;
+  if (i + 1 < WORTE.length && Ln(WORTE[i][0]) <= 4 && Ln(WORTE[i][0]) + Ln(WORTE[i + 1][0]) <= 11 && WORTE[i + 1][1] - WORTE[i][2] < .35 && !/[.,?!:…]$/.test(WORTE[i][0])) g.push(i + 1);
+  GRP.push(g); i += g.length; } }
+function untertitel(t) {
+  for (let k = GRP.length - 1; k >= 0; k--) {
+    const g = GRP[k], t0 = Wt(g[0]) - .04, ende = k + 1 < GRP.length ? Math.min(Wt(GRP[k + 1][0]) - .04, We(g[g.length - 1]) + .6) : We(g[g.length - 1]) + .6;
+    if (t < t0 || t > ende) continue;
+    const txt = g.map(i => WORTE[i][0].replace(/"/g, '').replace('1978.', '1978.')).join(' ');
+    const a = Math.min(1, (t - t0) / .09), s = .78 + .22 * (1 - Math.pow(1 - a, 3)) + Math.sin(Math.min(1, (t - t0) / .2) * Math.PI) * .06;
+    o2.save(); o2.translate(540, UT_Y); o2.scale(s, s);
+    o2.font = '900 96px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+    const wd = o2.measureText(txt).width; if (wd > 960) { const f = 960 / wd; o2.scale(f, f); }
+    o2.lineWidth = 22; o2.strokeStyle = '#000'; o2.shadowColor = 'rgba(0,0,0,.45)'; o2.shadowBlur = 18; o2.shadowOffsetY = 6; o2.strokeText(txt, 0, 0); o2.shadowColor = 'transparent';
+    const gold = g.some(i => GOLD.has(WORTE[i][0]));
+    o2.fillStyle = gold ? '#ffd23f' : '#fff'; o2.fillText(txt, 0, 0); o2.restore(); break;
+  }
+}
+function proj(v) { const p = v.clone().project(cam); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; }
+function backOut(d, T0 = .18) { const a = Math.min(1, d / T0); return 1 + 2.2 * Math.pow(a - 1, 3) + 1.4 * Math.pow(a - 1, 2); }
+function pop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.4; if (d < 0 || d > D) return;
+  const back = backOut(d), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y - d * (opt.steig ?? 30)); o2.rotate((opt.rot || 0) + (opt.wackel ? Math.sin(d * 30) * .05 : 0)); o2.scale(back * (opt.s || 1), back * (opt.s || 1));
+  o2.font = `900 ${opt.px || 150}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+  const wd = o2.measureText(txt).width; if (wd > 1000) { o2.scale(1000 / wd, 1000 / wd); }
+  o2.lineWidth = opt.lw || 26; o2.strokeStyle = opt.rand || OL; o2.strokeText(txt, 0, 0); o2.fillStyle = opt.farbe || '#ffd23f'; o2.fillText(txt, 0, 0);
+  o2.restore();
+}
+function stempelPop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.6; if (d < 0 || d > D) return;
+  const k = cl(d / .12), sc = lerp(2.2, 1, k * k) * (opt.s || 1), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade * (.4 + .6 * k); o2.translate(x, y); o2.rotate(opt.rot ?? -.22); o2.scale(sc, sc);
+  o2.font = `900 ${opt.px || 130}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle';
+  const w = o2.measureText(txt).width + 70, h = (opt.px || 130) * 1.25, col = opt.farbe || '#e02a2a';
+  if (w > 1000 / sc) { const f = 1000 / sc / w; o2.scale(f, f); }
+  o2.lineWidth = 16; o2.strokeStyle = OL; o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, 18); o2.stroke();
+  o2.lineWidth = 10; o2.strokeStyle = col; o2.stroke();
+  o2.lineWidth = 18; o2.lineJoin = 'round'; o2.strokeStyle = OL; o2.strokeText(txt, 0, 6); o2.fillStyle = col; o2.fillText(txt, 0, 6);
+  if (opt.durch) { const k2 = cl(opt.durch); o2.lineCap = 'round'; o2.lineWidth = 30; o2.strokeStyle = OL; o2.beginPath(); o2.moveTo(-w / 2 - 20, 30); o2.lineTo(-w / 2 - 20 + (w + 40) * k2, -30); o2.stroke(); o2.lineWidth = 18; o2.strokeStyle = '#ffd23f'; o2.stroke(); }
+  o2.restore();
+}
+function speedlines(t, st, y0 = 120, y1 = 1770) {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .5 * st; o2.strokeStyle = '#fff'; o2.lineCap = 'round';
+  for (let i = 0; i < 30; i++) { const r = Math.sin(i * 91.7) * .5 + .5, y = y0 + r * (y1 - y0), ph = (t * 3.2 + i * .137) % 1, x = 1250 - ph * 1600, l = 160 + (i % 5) * 80; o2.lineWidth = 3 + (i % 3) * 2; o2.beginPath(); o2.moveTo(x, y); o2.lineTo(x + l, y); o2.stroke(); }
+  o2.restore();
+}
+function zoomlinien(x, y, t, st, col = '#fff') {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .45 * st; o2.fillStyle = col;
+  for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2 + Math.sin(i * 7.1) * .05, r0 = 430 + ((t * 900 + i * 53) % 260), r1 = r0 + 220 + (i % 4) * 60, w = .012;
+    o2.beginPath(); o2.moveTo(x + Math.cos(a - w) * r0, y + Math.sin(a - w) * r0); o2.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); o2.lineTo(x + Math.cos(a + w) * r0, y + Math.sin(a + w) * r0); o2.fill(); }
+  o2.restore();
+}
+// Dosis-Messgerät
+function box2(txt, a, x = 540, y = 300, bg = '#2a2440', px = 96, farbe = '#ffd23f') {
+  if (a <= 0) return;
+  o2.save(); o2.globalAlpha = Math.min(1, a); o2.translate(x, y); const b = .85 + .15 * Math.min(1, a); o2.scale(b, b);
+  o2.font = `900 ${px}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round'; let w = o2.measureText(txt).width + 90; const h = px * 1.5;
+  if (w > 1020) { o2.scale(1020 / w, 1020 / w); }
+  o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, 36); o2.fillStyle = bg; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.lineWidth = 18; o2.strokeText(txt, 0, 6); o2.fillStyle = farbe; o2.fillText(txt, 0, 6); o2.restore();
+}
+function herz(x, y, s, t, t0, D, schlag) {
+  const d = t - t0; if (d < 0 || d > D) return; const b = backOut(d, .2), fade = Math.min(1, (D - d) / .25);
+  const p = schlag ? 1 + .12 * Math.max(0, Math.sin(t * 7.5)) ** 8 : 1;
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y); o2.scale(b * s * p, b * s * p);
+  o2.beginPath(); o2.moveTo(0, 70); o2.bezierCurveTo(-150, -20, -80, -130, 0, -60); o2.bezierCurveTo(80, -130, 150, -20, 0, 70); o2.fillStyle = schlag ? '#e0303a' : '#7a6a70'; o2.fill(); o2.lineWidth = 12; o2.strokeStyle = OL; o2.stroke();
+  if (!schlag) { o2.strokeStyle = OL; o2.lineWidth = 8; o2.beginPath(); o2.moveTo(-10, -50); o2.lineTo(10, -10); o2.lineTo(-12, 20); o2.lineTo(6, 55); o2.stroke(); }
+  o2.restore();
+}
+function heiligenschein(x, y, s, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(x, y); o2.scale(s, s); o2.shadowColor = '#ffe680'; o2.shadowBlur = 40; o2.lineWidth = 22; o2.strokeStyle = '#ffe680'; o2.beginPath(); o2.ellipse(0, 0, 130, 34, 0, 0, 7); o2.stroke(); o2.shadowBlur = 0; o2.lineWidth = 6; o2.strokeStyle = '#fff6c0'; o2.stroke(); o2.restore(); }
+function hoerner(x, y, s, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(x, y); o2.scale(s, s); o2.lineJoin = 'round';
+  for (const sx of [-1, 1]) { o2.beginPath(); o2.moveTo(sx * 60, 20); o2.quadraticCurveTo(sx * 150, -20, sx * 140, -150); o2.quadraticCurveTo(sx * 110, -40, sx * 20, 0); o2.closePath(); o2.fillStyle = '#c8262c'; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke(); } o2.restore(); }
+function mangaRahmen(t, t0) { // Panel-Rahmen + Kasten "MANGA"
+  const a = ss((t - t0) / .2); if (a <= 0) return;
+  o2.save(); o2.globalAlpha = a; o2.lineWidth = 22; o2.strokeStyle = '#111'; o2.strokeRect(40, 150, 1000, 1500);
+  o2.fillStyle = '#fbfaf6'; o2.fillRect(0, 0, 1080, 150); o2.fillRect(0, 1650, 1080, 270); o2.fillRect(0, 0, 40, 1920); o2.fillRect(1040, 0, 40, 1920);
+  o2.translate(90, 190); o2.rotate(-.04); o2.fillStyle = '#111'; o2.fillRect(0, 0, 330, 110); o2.fillStyle = '#fbfaf6'; o2.font = '900 80px Inter'; o2.textBaseline = 'middle'; o2.fillText('MANGA', 22, 58);
+  o2.restore();
+}
+function glitch(t, st) { if (st <= 0) return; o2.save(); for (let i = 0; i < 10; i++) { const y = (Math.sin(i * 91.7 + Math.floor(t * 20) * 3.1) * .5 + .5) * 1920, h = 8 + (i % 4) * 14; o2.globalAlpha = .35 * st; o2.fillStyle = i % 2 ? '#c88aff' : '#3ad8ff'; o2.fillRect(0, y, 1080, h); } o2.restore(); }
+// ---------- Hilfen
+function kamera(pos, ziel, fov = 50, ap = .003, fokus) { if (window.CAMFIX) { pos = window.CAMFIX[0]; ziel = window.CAMFIX[1]; fokus = 8; fov = 50; } cam.position.copy(pos); cam.lookAt(ziel); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); bokeh.uniforms.focus.value = fokus ?? pos.distanceTo(ziel); bokeh.uniforms.aperture.value = ap; }
+function bahn(pts, u) { return new THREE.CatmullRomCurve3(pts).getPoint(cl(u)); }
+const LATER = []; const D = f => LATER.push(f);
+function geh(a, b, t, t0, dur) { const u = cl((t - t0) / dur), k = ss(u); const p = a.clone().lerp(b, k); const v = u > 0 && u < 1 ? Math.min(1, Math.sin(u * Math.PI) * 2.2) : 0; return { p, walk: v, phase: (t - t0) * 7.5, fertig: u >= 1 }; }
+const Wp = (o, x, y, z) => V(o.x + x, o.y + y, o.z + z);
+const kopf = (f, p) => p.clone().add(V(0, f.H * .8, 0));
+const held = new Figur('held', 1.82, { haar: '#2a1a12' });
+const p1 = new Figur('buero', 1.78, { haar: '#3a2418' });
+const p2 = new Figur('buero2', 1.7, { haar: '#6a3a1a' });
+const p3 = new Figur('buero', 1.84, { haar: '#c9a24a', variante: 1 });
+const ALLE = [held, p1, p2, p3];
+const PROD = new Image(); PROD.src = 'produkt.png';
+const nase = { armV: [2.2, -4.5], handV: 'faust' };
+function gestank(x, y, t, a, s = 1) {   // grüne Gestanks-Wellen
+  if (a <= 0) return; o2.save(); o2.globalAlpha = a * .85; o2.lineCap = 'round';
+  for (let i = 0; i < 5; i++) {
+    const ph = (t * .9 + i / 5) % 1, ox = (i - 2) * 46 * s, yy = y - ph * 260 * s;
+    o2.lineWidth = 14 * s; o2.strokeStyle = OL; o2.beginPath(); for (let k = 0; k <= 20; k++) { const v = k / 20; o2.lineTo(x + ox + Math.sin(v * 9 + t * 6 + i) * 16 * s, yy - v * 110 * s); } o2.stroke();
+    o2.lineWidth = 7 * s; o2.strokeStyle = `rgba(150,210,60,${1 - ph})`; o2.stroke();
+  }
+  for (let i = 0; i < 3; i++) { const fx = x + Math.sin(t * 3 + i * 2) * 120 * s, fy = y - 150 * s + Math.cos(t * 4 + i) * 60 * s; o2.fillStyle = OL; o2.beginPath(); o2.ellipse(fx, fy, 9 * s, 6 * s, t * 5, 0, 7); o2.fill(); o2.strokeStyle = 'rgba(255,255,255,.8)'; o2.lineWidth = 2; o2.beginPath(); o2.ellipse(fx - 6, fy - 7, 7 * s, 4 * s, -.5, 0, 7); o2.ellipse(fx + 6, fy - 7, 7 * s, 4 * s, .5, 0, 7); o2.stroke(); }
+  o2.restore();
+}
+function funkeln(x, y, t, a, col = '#ffe7a0') { if (a <= 0) return; o2.save(); o2.globalAlpha = a; for (let i = 0; i < 7; i++) { const ph = (t * 1.3 + i / 7) % 1, r = 60 + i * 30, w = i * 2.1 + t; const px = x + Math.cos(w) * r, py = y + Math.sin(w) * r * .7 - ph * 60, s = Math.sin(ph * Math.PI) * 22; o2.fillStyle = col; o2.beginPath(); for (let k = 0; k < 8; k++) { const rr = k % 2 ? s * .3 : s; o2.lineTo(px + Math.cos(k * Math.PI / 4) * rr, py + Math.sin(k * Math.PI / 4) * rr); } o2.fill(); } o2.restore(); }
+function krone(x, y, s, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = Math.min(1, a); o2.translate(x, y - (1 - Math.min(1, a)) * 80); o2.scale(s, s); o2.beginPath(); o2.moveTo(-110, 40); o2.lineTo(-120, -50); o2.lineTo(-60, 0); o2.lineTo(0, -70); o2.lineTo(60, 0); o2.lineTo(120, -50); o2.lineTo(110, 40); o2.closePath(); o2.fillStyle = '#ffc83a'; o2.fill(); o2.lineWidth = 12; o2.strokeStyle = OL; o2.lineJoin = 'round'; o2.stroke(); for (const [cx, c] of [[-60, '#e03a4a'], [0, '#3a8ae0'], [60, '#3ac86a']]) { o2.beginPath(); o2.arc(cx, 18, 13, 0, 7); o2.fillStyle = c; o2.fill(); o2.lineWidth = 6; o2.stroke(); } o2.restore(); }
+function herzchen(x, y, t, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = a; for (let i = 0; i < 6; i++) { const ph = (t * .7 + i / 6) % 1, px = x + Math.sin(i * 2.3 + t) * 140, py = y - ph * 300, s = .4 + .3 * Math.sin(ph * Math.PI); o2.save(); o2.translate(px, py); o2.scale(s, s); o2.globalAlpha = a * Math.sin(ph * Math.PI); o2.beginPath(); o2.moveTo(0, 30); o2.bezierCurveTo(-60, -10, -30, -60, 0, -28); o2.bezierCurveTo(30, -60, 60, -10, 0, 30); o2.fillStyle = '#ff4a6a'; o2.fill(); o2.lineWidth = 8; o2.strokeStyle = OL; o2.stroke(); o2.restore(); } o2.restore(); }
+function deal(x, y, t, t0) {   // Preisschild-Abzeichen ohne Zahl
+  const d = t - t0; if (d < 0) return; const b = backOut(d, .22); o2.save(); o2.translate(x, y); o2.rotate(-.12 + Math.sin(t * 2) * .04); o2.scale(b, b);
+  o2.beginPath(); for (let k = 0; k < 32; k++) { const r = k % 2 ? 190 : 225, w = k / 32 * Math.PI * 2 + t * .4; o2.lineTo(Math.cos(w) * r, Math.sin(w) * r); } o2.closePath(); o2.fillStyle = '#ff2d55'; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.fillStyle = '#fff'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.font = '900 74px Inter'; o2.fillText('SPECIAL', 0, -38); o2.fillText('DEALS', 0, 42); o2.restore();
+}
+function shopKarte(t, t0) {   // echtes Produktbild + Hinweis
+  const d = t - t0; if (d < 0 || !PROD.complete) return; const k = backOut(d, .3);
+  const w = 900, h = w * PROD.height / PROD.width, x = 540 - w / 2, y = 420 + (1 - Math.min(1, d / .3)) * 400;
+  o2.save(); o2.translate(540, y + h / 2); o2.scale(k, k); o2.translate(-540, -(y + h / 2));
+  o2.shadowColor = 'rgba(0,0,0,.5)'; o2.shadowBlur = 40; o2.beginPath(); o2.roundRect(x - 16, y - 16, w + 32, h + 32, 40); o2.fillStyle = '#fff'; o2.fill(); o2.shadowColor = 'transparent';
+  o2.save(); o2.beginPath(); o2.roundRect(x, y, w, h, 28); o2.clip(); o2.drawImage(PROD, x, y, w, h); o2.restore();
+  o2.lineWidth = 12; o2.strokeStyle = OL; o2.beginPath(); o2.roundRect(x - 16, y - 16, w + 32, h + 32, 40); o2.stroke(); o2.restore();
+}
+function pfeil(x, y, t, a) { if (a <= 0) return; const b = Math.sin(t * 7) * 18; o2.save(); o2.globalAlpha = a; o2.translate(x, y + b); o2.beginPath(); o2.moveTo(-50, -90); o2.lineTo(50, -90); o2.lineTo(50, 0); o2.lineTo(100, 0); o2.lineTo(0, 100); o2.lineTo(-100, 0); o2.lineTo(-50, 0); o2.closePath(); o2.fillStyle = '#ffd23f'; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.lineJoin = 'round'; o2.stroke(); o2.restore(); }
+const S = {};
+[6, 11, 16, 26, 32, 37, 41, 48, 57, 68].forEach((w, i) => S['s' + (i + 2)] = Wt(w) - .2);
+S.END = We(WORTE.length - 1) + 1.3;
+window.S = S; window.CAM = cam;
+const AZ = P.AUFZUG, ST = P.STUDIO;
+function zeigeFlaschen(t, o = {}) {
+  for (const [k, f] of Object.entries(H.flaschen)) { const b = f.userData.basis; f.visible = !o.nur || o.nur === k; f.position.set(ST.x * 0 + b.x, b.y + (o.schwebe ? Math.sin(t * 1.6 + b.x) * .04 : 0), b.z); f.rotation.y = (o.dreh?.[k] ?? 0) + Math.sin(t * .8 + b.x) * .08; }
+}
+function studioLicht(farbe, i = 60, rand = '#ffffff', ri = 30) { H.spots.forEach(s => { s.color.set(farbe); s.intensity = i * .16; }); H.rand.color.set(rand); H.rand.intensity = ri * .2; }
+
+window.renderAt = function (t) {
+  T = t; o2.clearRect(0, 0, 1080, 1920); LATER.length = 0;
+  let flash = 0, rotv = 0, fade = 0, vig = .55, mono = 0, tuer = 1, flocken = null, geschenk = false, rampe = 0; grade.uniforms.uFlashFarbe.value.setRGB(1, 1, 1);
+  for (const f of ALLE) f.hide();
+  const std0 = { armV: [.3, -.2], armH: [.3, -.2] };
+  const aufzugLeute = (ekel) => {
+    p1.set(Wp(AZ, -.72, 0, -1.25), V(1, 0, .3), ekel ? { ...nase, armH: [.3, -.2], augen: 'zu', mund: { art: 'grimasse' }, lean: -.08 } : { ...std0, look: [.6, 0] });
+    p2.set(Wp(AZ, .72, 0, -1.3), V(-1, 0, .3), ekel ? { armV: [1.9, -4.0], handV: 'fuenf', armH: [.3, -.2], look: [-.6, 0], mund: { smile: -.4 }, brauen: .8, lean: .08 } : { ...std0, look: [-.6, 0] });
+    p3.set(Wp(AZ, -.3, 0, -1.8), V(.2, 0, 1), ekel ? { ...nase, armH: [.3, -.2], augen: 'gross', mund: { art: 'o', auf: .3 }, schweiss: 1 } : { ...std0 });
+  };
+  stimmung('flur');
+
+  if (t < S.s2) {
+    // HOOK: Türen gehen auf – Gestank
+    tuer = ss((t - .15) / .7);
+    const u = sm(t / 2.4);
+    held.set(Wp(AZ, .22, 0, -.6), V(0, 0, 1), { ...std0, mund: { smile: .65 }, look: [0, 0], halb: .2 });
+    aufzugLeute(t > .5);
+    const pos = V(AZ.x + .25, lerp(1.7, 1.55, u), lerp(5.2, 2.9, u)); kamera(pos, V(AZ.x, 1.3, -.9), lerp(50, 46, u), .0025, pos.distanceTo(V(AZ.x, 1.4, -.65)));
+    D(() => { const [hx, hy] = proj(V(AZ.x, 1.9, -.65)); gestank(hx, hy, t, ss((t - .6) / .4), 1.1);
+      pop('BRO…', 540, 330, t, .0, { px: 150, farbe: '#fff', dauer: Wt(3) - .1, steig: 2 });
+      if (t > Wt(3) - .1) pop('YOU STILL SMELL?!', 540, 330, t, Wt(3) - .1, { px: 110, farbe: '#9be03a', dauer: S.s2 - Wt(3) + .1, steig: 2, wackel: true }); });
+  } else if (t < S.s3) {
+    // Alle merken es – keiner sagt was
+    const keiner = Wt(8) - .1, u = (t - S.s2) / (S.s3 - S.s2);
+    held.set(Wp(AZ, .22, 0, -.6), V(0, 0, 1), { ...std0, mund: { smile: .65 }, look: [-.2, 0], halb: .2 });
+    p1.set(Wp(AZ, -.72, 0, -1.25), V(1, 0, .3), t < keiner ? { ...nase, armH: [.3, -.2], look: [.7, 0], brauen: .6 } : { ...std0, look: [.6, 0], mund: { smile: .3 }, schweiss: 1 });
+    p2.set(Wp(AZ, .72, 0, -1.3), V(-1, 0, .3), t < keiner ? { armV: [1.9, -4.0], handV: 'fuenf', armH: [.3, -.2], look: [-.7, 0], brauen: .6, mund: { smile: -.4 } } : { ...std0, look: [-.6, 0], mund: { smile: .3 }, schweiss: 1 });
+    p3.set(Wp(AZ, -.3, 0, -1.8), V(.2, 0, 1), { ...std0, look: [-.5, 0], mund: { smile: -.3 }, brauen: .7 });
+    const pos = V(AZ.x - .1, 1.6, 2.3).lerp(V(AZ.x - .05, 1.58, 1.8), sm(u)); kamera(pos, V(AZ.x, 1.4, -1.2), 50, .003, 3.0);
+    D(() => { const [hx, hy] = proj(V(AZ.x, 1.9, -.65)); gestank(hx, hy, t, .7, .9);
+      if (t > Wt(6) - .1 && t < keiner) pop('EVERYONE NOTICES', 540, 330, t, Wt(6) - .1, { px: 100, farbe: '#9be03a', dauer: keiner - Wt(6) + .1, steig: 2 });
+      if (t > keiner) box2('NOBODY TELLS YOU', ss((t - keiner) / .2), 540, 330, '#2a2440', 92, '#fff'); });
+  } else if (t < S.s4) {
+    // Die Lösung: drei Flaschen tauchen auf
+    stimmung('studio'); P.hintergrund('dunkel', t); zeigeFlaschen(t, { schwebe: true });
+    const u = (t - S.s3) / (S.s4 - S.s3);
+    const an = [Wt(13), Wt(14), Wt(15)].map(w => ss((t - w + .1) / .15));
+    H.spots.forEach((s, i) => { s.color.set('#ffffff'); s.intensity = 11 * an[i === 0 ? 0 : i === 1 ? 2 : 1]; }); H.rand.intensity = 5 * an[2];
+    const pos = V(ST.x, lerp(1.7, 1.5, sm(u)), lerp(7.0, 5.6, sm(u))); kamera(pos, V(ST.x, 1.15, 0), 50, .002, pos.distanceTo(V(ST.x, 1, 0)));
+    if (t > Wt(15) - .1 && t < Wt(15) + .05) flash = .5;
+    D(() => { if (t > Wt(15) - .1) pop('THE FIX', 540, 330, t, Wt(15) - .1, { px: 150, farbe: '#ffd23f', dauer: S.s4 - Wt(15) + .1, steig: 2 }); funkeln(540, 900, t, an[2] * .8); });
+  } else if (t < S.s5) {
+    // drei Düfte, ein Geschenkset, je 80 ml
+    stimmung('studio'); P.hintergrund('dunkel', t); zeigeFlaschen(t, { schwebe: true }); studioLicht('#ffffff', 70, '#c8a8ff', 30);
+    const u = (t - S.s4) / (S.s5 - S.s4), w = lerp(-.5, .5, sm(u));
+    const pos = V(ST.x + Math.sin(w) * 5.4, 1.5, Math.cos(w) * 5.4); kamera(pos, V(ST.x, 1.15, 0), 50, .002, 5.4);
+    D(() => { if (t > Wt(16) - .1) pop('3 SCENTS', 540, 330, t, Wt(16) - .1, { px: 140, farbe: '#fff', dauer: Wt(21) - Wt(16), steig: 2 });
+      if (t > Wt(21) - .1) box2('GIFT SET', ss((t - Wt(21) + .1) / .2) * (1 - ss((t - Wt(23) + .25) / .15)), 540, 330, '#b3182a', 110, '#ffd23f');
+      if (t > Wt(23) - .1) box2('3 × 80 ML', ss((t - Wt(23) + .1) / .2), 540, 330, '#2a2440', 120, '#ffd23f'); });
+  } else if (t < S.s6) {
+    // OUD MAN
+    stimmung('studio'); P.hintergrund('oud', t); zeigeFlaschen(t, { nur: 'oud', dreh: { oud: Math.sin(t * .9) * .35 } }); studioLicht('#ffd0a0', 70, '#ff8a2a', 60);
+    const u = (t - S.s5) / (S.s6 - S.s5), f = H.oud.position.clone().add(ST).add(V(0, .55, 0));
+    const pos = f.clone().add(V(lerp(.6, .2, sm(u)), lerp(.15, .05, u), lerp(3.4, 2.8, sm(u)))); kamera(pos, f, 34, .006, pos.distanceTo(f));
+    D(() => { pop('OUD MAN', 540, 300, t, S.s5 + .05, { px: 140, farbe: '#ffb04a', dauer: S.s6 - S.s5, steig: 1 }); if (t > Wt(30) - .1) pop('NIGHT OUT', 540, 1520, t, Wt(30) - .1, { px: 110, farbe: '#fff', dauer: S.s6 - Wt(30) + .1, steig: 2 }); funkeln(540, 900, t, .7, '#ffc070'); });
+  } else if (t < S.s7) {
+    // SKY MAN
+    stimmung('studio'); P.hintergrund('sky', t); zeigeFlaschen(t, { nur: 'sky', dreh: { sky: Math.sin(t * .9) * .35 } }); studioLicht('#e8f4ff', 70, '#6ab0ff', 50);
+    const u = (t - S.s6) / (S.s7 - S.s6), f = H.sky.position.clone().add(ST).add(V(0, .55, 0));
+    const pos = f.clone().add(V(lerp(-.6, -.2, sm(u)), lerp(.15, .05, u), lerp(3.4, 2.8, sm(u)))); kamera(pos, f, 34, .006, pos.distanceTo(f));
+    D(() => { pop('SKY MAN', 540, 300, t, S.s6 + .05, { px: 140, farbe: '#7ac0ff', dauer: S.s7 - S.s6, steig: 1 }); if (t > Wt(35) - .1) pop('EVERY DAY', 540, 1520, t, Wt(35) - .1, { px: 110, farbe: '#fff', dauer: S.s7 - Wt(35) + .1, steig: 2 }); funkeln(540, 900, t, .7, '#ffffff'); });
+  } else if (t < S.s8) {
+    // g.o.a.t
+    stimmung('studio'); P.hintergrund('goat', t); zeigeFlaschen(t, { nur: 'goat', dreh: { goat: Math.sin(t * .9) * .35 } }); studioLicht('#ffe8b0', 80, '#ffd27a', 40);
+    const u = (t - S.s7) / (S.s8 - S.s7), f = H.goat.position.clone().add(ST).add(V(0, .6, 0));
+    const pos = f.clone().add(V(0, lerp(-.2, .05, sm(u)), lerp(3.6, 3.0, sm(u)))); kamera(pos, f, 34, .006, pos.distanceTo(f));
+    D(() => { pop('G.O.A.T', 540, 300, t, S.s7 + .05, { px: 150, farbe: '#ffd23f', dauer: S.s8 - S.s7, steig: 1 }); const [kx, ky] = proj(H.goat.position.clone().add(ST).add(V(0, 1.45, 0))); krone(kx, ky, .9, ss((t - S.s7 - .2) / .3)); funkeln(540, 900, t, .8); });
+  } else if (t < S.s9) {
+    // Main Character: Auftritt im Flur
+    const u = (t - S.s8) / (S.s9 - S.s8);
+    rampe = 1; tuer = 1;
+    const w = geh(Wp(AZ, 0, 0, -.6), Wp(AZ, 0, 0, 2.2), t, S.s8, 2.6);
+    held.set(w.p, V(0, 0, 1), { walk: w.walk * .8, phase: w.phase * .6, armV: [.3 + Math.sin(w.phase * .6) * .25, -.2], armH: [.3 - Math.sin(w.phase * .6) * .25, -.2], mund: { smile: .8 }, halb: .25, brauen: -.2 });
+    p1.set(Wp(AZ, -.72, 0, -1.25), V(1, 0, .3), { ...std0, look: [.6, -.1], augen: 'gross', mund: { art: 'o', auf: .3 } });
+    p2.set(Wp(AZ, .72, 0, -1.3), V(-1, 0, .3), { armV: [2.6, -2.9], handV: 'fuenf', armH: [.3, -.2], look: [-.6, -.1], mund: { smile: .8, auf: .3 }, rot: .5 });
+    p3.set(Wp(AZ, -.3, 0, -1.8), V(.2, 0, 1), { ...std0, augen: 'gross', mund: { smile: .6 } });
+    const pos = V(AZ.x + .2, lerp(.8, .9, u), lerp(5.0, 4.4, u)); kamera(pos, w.p.clone().add(V(0, 1.4, 0)), 40, .003, pos.distanceTo(w.p));
+    D(() => { const [hx, hy] = proj(w.p.clone().add(V(0, 1.9, 0))); funkeln(hx, hy + 80, t, .9); const [px, py] = proj(V(AZ.x + .72, 1.9, -1.3)); herzchen(px, py, t, .9);
+      if (t > Wt(46) - .1) box2('MAIN CHARACTER', ss((t - Wt(46) + .1) / .2), 540, 330, '#2a2440', 100, '#ffd23f'); });
+  } else if (t < S.s10) {
+    // Weihnachtsgeschenk
+    stimmung('studio'); P.hintergrund('xmas', t); zeigeFlaschen(t, { schwebe: true }); studioLicht('#fff0e0', 70, '#ff6a6a', 30); flocken = 'schnee'; geschenk = true;
+    const u = (t - S.s9) / (S.s10 - S.s9), w = lerp(.35, -.2, sm(u));
+    const pos = V(ST.x + 1 + Math.sin(w) * 5.6, 1.6, Math.cos(w) * 5.6); kamera(pos, V(ST.x + .6, 1.05, 0), 50, .002, 5.6);
+    D(() => { if (t > Wt(50) - .1) pop('CHRISTMAS GIFT', 540, 330, t, Wt(50) - .1, { px: 110, farbe: '#ff5a5a', dauer: Wt(52) - Wt(50), steig: 2 });
+      if (t > Wt(52) - .1) pop('OR FOR YOU', 540, 330, t, Wt(52) - .1, { px: 130, farbe: '#ffd23f', dauer: S.s10 - Wt(52) + .1, steig: 2 }); });
+  } else {
+    // Angebote im TikTok Shop + Link
+    stimmung('studio'); P.hintergrund('dunkel', t); zeigeFlaschen(t, { schwebe: true }); studioLicht('#ffffff', 70, '#ff2d55', 40); flocken = 'glitzer';
+    const u = (t - S.s10) / (S.END - S.s10);
+    const pos = V(ST.x, lerp(1.5, 1.7, u), lerp(5.8, 6.8, u)); kamera(pos, V(ST.x, 1.1, 0), 50, .002, 6);
+    const cta = t > S.s11;
+    D(() => { if (!cta) { deal(540, 640, t, Wt(62) - .15); if (t > Wt(65) - .1) pop('TIKTOK SHOP', 540, 1530, t, Wt(65) - .1, { px: 110, farbe: '#fff', dauer: S.s11 - Wt(65) + .1, steig: 0 }); }
+      else { shopKarte(t, S.s11); pfeil(540, 1560, t, ss((t - Wt(69)) / .2)); box2('FREE SHIPPING', ss((t - Wt(71)) / .2), 540, 250, '#18a058', 84, '#fff'); } });
+    fade = ss((t - (S.END - .45)) / .4);
+  }
+
+  P.animWelt(t, { tuer, flocken, geschenk, rampe });
+  for (const f of ALLE) if (f.pend) { f._set(...f.pend); f.pend = null; }
+  const fokus = cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(5));
+  { const z = SDIR.clone().negate(), x = new THREE.Vector3(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x);
+    const tx = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+    const a = Math.round(fokus.dot(x) / tx) * tx, b = Math.round(fokus.dot(y) / tx) * tx, c = fokus.dot(z);
+    fokus.copy(x.multiplyScalar(a)).add(y.multiplyScalar(b)).add(z.multiplyScalar(c)); }
+  sun.target.position.copy(fokus); sun.position.copy(fokus).addScaledVector(SDIR, 60); sun.target.updateMatrixWorld();
+  grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = Math.min(1, flash); grade.uniforms.uRot.value = rotv; grade.uniforms.uFade.value = fade; grade.uniforms.uVig.value = vig; grade.uniforms.uSepia.value = 0; grade.uniforms.uMono.value = mono;
+  composer.render();
+  for (const f of LATER) f();
+  untertitel(t);
+};
+
+function puls(t, t0, d = .35) { return ss((t - t0) / .08) * (1 - ss((t - t0 - d) / .15)); }
+await document.fonts.load('900 100px Inter');
+window.renderAt(0);
+window.ready = true;
+</script></body></html>

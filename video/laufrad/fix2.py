@@ -1,0 +1,13 @@
+L=open('szenen.js').read().split('\n')
+def z(k,rs):
+    i=next(i for i,l in enumerate(L) if l.startswith(f'[{k}, '))
+    for a,b in rs: assert a in L[i],(k,a); L[i]=L[i].replace(a,b)
+z(17,[("V(4, 3.0, -2.2), V(4, 2.95, -2.0)","V(4, 3.0, -1.7), V(4, 2.95, -1.35)"),("'cubitt', 6.4, 0, 1.6","'cubitt', 5.4, 0, 1.15")])
+z(20,[("V(3, 3.35, -1.1)","V(3, 3.35, -.45)")]); z(21,[("V(0, 3.0, -1.6)","V(0, 3.0, -.85)")])
+z(34,[("V(6.7, 1.75, .8)","V(7.15, 1.75, .8)"),("V(6.9, 2.2, 6.4), V(6.9, 2.1, 5.8)","V(7.2, 2.2, 7.0), V(7.2, 2.1, 6.4)")])
+z(44,[("Math.floor(d * 5.6))","Math.floor(d * 5.6 + .6))"),("((d * 5.6) % 1)","((d * 5.6 + .6) % 1)")])
+z(50,[("'richter', -.9","'richter', -.35"),("'cubitt', 1.5","'cubitt', 1.4")]); z(72,[("-1.75, 0, 1.5","-1.25, 0, 1.5")])
+open('szenen.js','w').write('\n'.join(L))
+s=open('bauSfx.py').read()
+for a,b in [("quiek(W(87) + .02, -15)","quiek(W(87) + .28, -17)"),("stempel(W(87) - .05, -8); whoosh(W(87) + .05","stempel(W(87) - .05, -14); whoosh(W(87) + .2"),("menge(W(68) - .2, K(70), -24)","menge(W(68) + .3, K(70), -27)")]: assert a in s; s=s.replace(a,b)
+open('bauSfx.py','w').write(s)

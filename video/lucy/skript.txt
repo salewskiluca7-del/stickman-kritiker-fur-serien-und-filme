@@ -1,0 +1,10 @@
+{0}She wins the {1}Hunger Games. {2}And then, she {3}disappears from history.
+{4}Her name is {5}Lucy Gray Baird. {6}She is not a fighter. {7}She is a {8}singer. {9}When she gets picked for the Games, she drops a {10}snake down a girl's dress. {11}And then, in front of {12}everyone, she starts to {13}sing.
+{14}Her mentor is a young {15}student from the Capitol. {16}His name is Coriolanus {17}Snow. {18}And he {19}cheats for her.
+{20}In the arena, hundreds of {21}snakes come crawling out. {22}But they don't {23}bite her. {24}Because Snow secretly gave them her {25}scent.
+{26}So she {27}wins. {28}But the Capitol {29}erases her Games from the records. {30}She goes {31}home. {32}Snow finds her again. {33}They fall in {34}love. {35}And they run away {36}together.
+{37}But in the {38}woods, she finds out he is a {39}killer. {40}She says she'll be right {41}back. {42}And she is {43}gone.
+{44}Snow {45}searches. {46}He {47}shoots into the trees. {48}But all he hears is her {49}song.
+{50}Did she die? {51}Did she escape? {52}Nobody {53}knows. {54}And Snow? {55}He becomes {56}president.
+{57}Decades later, another girl from her district sings the {58}same song. {59}Her name is {60}Katniss.
+{61}The movie is called The Ballad of {62}Songbirds and Snakes. {63}And it takes place long before the Hunger Games you {64}know.

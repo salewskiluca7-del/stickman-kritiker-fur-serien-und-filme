@@ -1,0 +1,9 @@
+{0}Every year, {1}Doctor Doom fights the {2}devil. {3}And every year, he {4}loses.
+{5}You know him from the new {6}Avengers movie. {7}But in the {8}comics, his story starts with his {9}mother.
+{10}Victor von Doom is born in a tiny {11}country called Latveria. {12}His mother is a {13}witch. {14}She makes a deal with a {15}demon named Mephisto. {16}It goes wrong. {17}She {18}dies, and the demon keeps her {19}soul.
+{20}So Victor builds a {21}machine to reach her. {22}A student named {23}Reed Richards warns him. {24}The math is {25}wrong. {26}Victor doesn't {27}listen. {28}And the machine {29}explodes.
+{30}His face is {31}scarred. {32}So he travels to the mountains, where {33}monks help him build his {34}armor. {35}He puts on the mask while it is still {36}burning hot.
+{37}So what can he {38}do? {39}He is one of the smartest people {40}alive. {41}He shoots {42}energy from his hands. {43}He builds {44}robots that look just like him. {45}And he uses real {46}magic.
+{47}With all that power, he takes over his {48}country. {49}He becomes a {50}king.
+{51}But once a year, he still {52}fights for his mother. {53}Until one day, with help from {54}Doctor Strange, her soul is finally {55}free.
+{56}So is he a {57}monster? {58}Or just a son who never {59}gave up?

@@ -1,0 +1,9 @@
+<body style="margin:0;background:#8ec8f0"><canvas id=c width=1980 height=1260></canvas><script type=module>
+import {stick,ritt,CW,CH} from './stick.js'; import {F} from './leute.js';
+const x=document.getElementById('c').getContext('2d'); const L=[
+['goetz',{m:'entschl',inV:'schwert',armV:[130,-120],inH:'wappen',armH:[-90,130],armHvorn:1}],['goetzW',{m:'stolz',eisen:2,armV:[170,-130]}],['goetzH',{m:'traurig',stumpf:1,armV:[110,60]}],['schmied',{m:'froh',inV:'hammer',armV:[150,-120]}],['soldat',{inV:'spiess',armV:[90,60]}],['soldat2',{m:'boese',inV:'fahne',armV:[90,60]}],
+['kaiser',{m:'boese',armV:[160,-60]}],['kaufm',{m:'schock',inH:'sack'}],['vogt',{m:'angst'}],['osm',{m:'boese',inV:'schwert',armV:[120,-60]}],['goetzGreis',{m:'selig',sitz:1,armV:[100,60]}],
+0,1,2,3];
+const R=[{gal:.5,reiter:{...F.goetz,eisen:1,m:'entschl',inV:'schwert',armV:[150,-120],armH:[90,120],armHvorn:1},pf:{c:'#f0ece6',maehne:'#8a86a0',decke:'#1c1a2e',rad:1}},{gal:2.2,reiter:{...F.soldat,m:'boese',inV:'lanze',armV:[100,60]},pf:{c:'#7a4a30',decke:'#2f63c8'}},{steh:1,reiter:{...F.graf,m:'angst'},pf:{c:'#c98a4a',maehne:'#fff0d0'}},{gal:4,flip:1,reiter:{...F.goetzAlt,m:'entschl',inV:'schwert',armV:[150,-120]},pf:{c:'#4a3a4a'}}];
+L.forEach((e,i)=>{x.setTransform(.27,0,0,.27,(i%6)*325,Math.floor(i/6)*410);if(Array.isArray(e))stick(x,{...F[e[0]],t:1.23,...e[1]});else ritt(x,{t:1.2,...R[e]});}); window.ready=true;
+</script>

@@ -1,0 +1,12 @@
+s=open('../eisen/main.js').read(); L=s.split('\n'); a=next(i for i,l in enumerate(L) if l.startswith('const SZ = [')); e=next(i for i,l in enumerate(L) if l.startswith('const ENDE'))
+kopf='\n'.join(L[:a]).replace("./burg.js","./welt.js").replace("import { F } from './leute.js';","import { F } from './leute.js'; import { kuh, schwein, eiweiss, wasser, zucker, fisch, ei, pudding } from './tiere.js';")
+i=kopf.index('const ZEICH = {'); j=kopf.index('\n};',i); kopf=kopf[:i]+'const ZEICH = { kuh, schwein, eiweiss, wasser, zucker, fisch, ei, pudding };'+kopf[j+3:]
+extra=r'''
+const spritz = (p, t, n = 14, c = ['#ffe27a', '#fff6c0'], v = 1) => (s) => { for (let i = 0; i < n; i++) { const q = (t * 1.9 + hs(i)) % 1, a = hs(i + 3 + Math.floor(t * 1.9 + hs(i))) * 6.28, r = .35 * v * q * (.5 + hs(i + 9)); s(V(p.x + Math.cos(a) * r, p.y + (1.5 * q - 1.7 * q * q) * .5 * v * (.6 + hs(i + 2)), p.z + Math.sin(a) * r), .07 * v ** .5 * (1 - q * .7), i, c[i % c.length]); } };
+const dampf = (p, t, n = 14, h = 2) => (s) => { for (let i = 0; i < n; i++) { const q = (t * .55 + i / n) % 1; s(V(p.x + (hs(i) - .5) * h * .3 + .15 * h * Math.sin(q * 4 + i), p.y + q * h, p.z), h * .14 * Math.sin(q * PI) ** .7, i, '#fff'); } };
+const nebel = (t, n, y0, d) => (s) => { for (let i = 0; i < n; i++) { const v = .55 + .3 * hs(i + 1), k = t * v + hs(i), q = k % 1; if (d < q / v * .5) continue; const a = hs(i + 2) * 6.28, r = (.25 + 3.4 * Math.sqrt(q)) * (.25 + .75 * Math.sqrt(hs(i + 5))); if (Math.sin(a) * r > 2) continue; s(V(Math.cos(a) * r, y0 - q * 1.2 - q * q * 9, Math.sin(a) * r), .05 + .05 * hs(i + 7), i, i % 3 ? '#fff4cc' : '#ffffff'); } };
+const mol = (art, x, y, z, i, t, h, m) => fig(art, x, y - .3 * h, z, { m, arm: .4 * Math.sin(t * 8 + i), dr: .12 * Math.sin(t * 4 + i * 2) }, h);
+function pfeil(x, y0, y1, d, c) { if (d < 0) return; const k = ss(d / .3), y = lerp(y0, y1, k), q = 14 * Math.sin(d * 9); o2.save(); o2.lineCap = o2.lineJoin = 'round'; for (const [f, l] of [['#120c22', 52], [c, 28]]) { o2.strokeStyle = f; o2.lineWidth = l; o2.beginPath(); o2.moveTo(x, y0 + q); o2.lineTo(x, y + q); o2.moveTo(x - 60, y - 60 + q); o2.lineTo(x, y + q); o2.lineTo(x + 60, y - 60 + q); o2.stroke(); } o2.restore(); }
+'''
+fuss='\n'.join(L[e:]); fuss=fuss.replace('const ENDE = 77.2;','const ENDE = WO.at(-1)[2] + 1.6;').replace(' H.striche.material.opacity = w.strich ?? 0;','')
+open('main.js','w').write(kopf+extra+open('szenen.js').read()+fuss)

@@ -1,0 +1,22 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000}</style></head><body>
+<canvas id="c" width="720" height="1280"></canvas>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+r.toneMapping = THREE.ACESFilmicToneMapping;
+const s = new THREE.Scene(); s.background = new THREE.Color('#8aa'); 
+s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture;
+const sun = new THREE.DirectionalLight('#fff', 3); sun.position.set(2, 4, 3); s.add(sun);
+const cam = new THREE.PerspectiveCamera(35, 720 / 1280, .1, 100); cam.position.set(0, 1.0, 6); cam.lookAt(0, .9, 0);
+const L = new GLTFLoader(); const info = {};
+for (const [f, x] of [['Xbot.glb', 0]]) {
+  const g = await L.loadAsync(f); g.scene.position.x = x; s.add(g.scene);
+  const bones = []; g.scene.traverse(o => { if (o.isBone) bones.push(o.name); if (o.isMesh) bones.push('MESH:' + o.name); });
+  info[f] = { bones, anims: g.animations.map(a => a.name), box: new THREE.Box3().setFromObject(g.scene).getSize(new THREE.Vector3()) };
+}
+window.info = info;
+window.renderAt = () => r.render(s, cam); window.ready = true;
+</script></body></html>

@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  html,body{margin:0;width:720px;height:1280px;overflow:hidden;background:#000}
+  #c{position:absolute;inset:0}
+  .ov{position:absolute;inset:0;pointer-events:none}
+  #vig{background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 50%,rgba(0,0,0,.6) 100%)}
+  #tint{background:#ff1f3a;opacity:0;mix-blend-mode:multiply}
+  #white{background:#fff;opacity:0}
+  #black{background:#000;opacity:0}
+  #lid{background:#000;opacity:0}
+  #title{position:absolute;top:170px;left:40px;right:40px;text-align:center;font:500 48px/1.25 Caladea,serif;color:#fff;
+         text-shadow:0 2px 14px rgba(0,0,0,.65);opacity:0}
+  #title b{color:#5fe0d6;font-weight:500}
+  #hud{position:absolute;left:46px;top:560px;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.7);opacity:0}
+  #hud .k{font:600 15px Inter,sans-serif;letter-spacing:3px}
+  #hud .v{font:400 50px/1.1 Caladea,serif;margin-top:4px}
+  #hud.big .k{font-size:18px}
+  #hud.big .v{font-size:76px}
+  #sub{position:absolute;top:840px;left:50px;right:50px;text-align:center;font:italic 31px/1.3 Caladea,serif;color:#f3f0ea;
+       text-shadow:0 2px 12px rgba(0,0,0,.85);opacity:0}
+</style></head>
+<body>
+<canvas id="c" width="720" height="1280"></canvas>
+<div class="ov" id="tint"></div>
+<div class="ov" id="vig"></div>
+<div class="ov" id="white"></div>
+<div class="ov" id="black"></div>
+<div class="ov" id="lid"></div>
+<div id="title">Was wäre, wenn dein gesamtes<br>Leben nur ein <b>Traum</b> wäre?</div>
+<div id="hud"><div class="k" id="hk"></div><div class="v" id="hv"></div></div>
+<div id="sub"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const ZEITEN = await (await fetch('/zeiten.json')).json();
+const BEATS = await (await fetch('/beats.json')).json();
+
+let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = x => { x = clamp(x); return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; };
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const fade = (t, a, b, f = .25) => clamp((t - a) / f) * clamp((b - t) / f);
+
+// ---------------------------------------------------------------- renderer
+const renderer = new THREE.WebGLRenderer({canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true});
+renderer.setSize(720, 1280, false);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 720 / 1280, .05, 500);
+scene.add(camera);
+const hemi = new THREE.HemisphereLight('#fff', '#555', 1); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff', 2); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004;
+Object.assign(sun.shadow.camera, {left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 80});
+scene.add(sun, sun.target);
+
+// ---------------------------------------------------------------- helpers
+const matCache = {};
+const M = (c, o = {}) => { const k = c + JSON.stringify(o); return matCache[k] ||= new THREE.MeshStandardMaterial({color: c, roughness: .85, ...o}); };
+const box = (w, h, d, mat, x = 0, y = 0, z = 0, parent) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof mat === 'string' ? M(mat) : mat);
+  m.castShadow = m.receiveShadow = true; m.position.set(x, y, z); if (parent) parent.add(m); return m;
+};
+function canvasTex(w, h, draw, nearest = true) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; if (nearest) t.magFilter = THREE.NearestFilter; return t;
+}
+// Raum: Boden, Decke, 4 Wände; Öffnungen als Liste {wand, x, y, w, h}
+function room(g, w, h, d, wall, floor, ceil, openings = []) {
+  box(w, .2, d, floor, 0, -.1, 0, g);
+  box(w, .2, d, ceil, 0, h + .1, 0, g);
+  const walls = {N: [w, -d / 2, 'z'], S: [w, d / 2, 'z'], W: [d, -w / 2, 'x'], E: [d, w / 2, 'x']};
+  for (const [name, [len, off, ax]] of Object.entries(walls)) {
+    const ops = openings.filter(o => o.wand === name).sort((a, b) => a.x - b.x);
+    // Wand in Streifen zerlegen, Öffnungen aussparen
+    let cur = -len / 2; const pieces = [];
+    for (const o of ops) {
+      pieces.push([cur, o.x - o.w / 2, 0, h]);
+      pieces.push([o.x - o.w / 2, o.x + o.w / 2, 0, o.y]);
+      pieces.push([o.x - o.w / 2, o.x + o.w / 2, o.y + o.h, h]);
+      cur = o.x + o.w / 2;
+    }
+    pieces.push([cur, len / 2, 0, h]);
+    for (const [a, b, y0, y1] of pieces) {
+      if (b - a < .01 || y1 - y0 < .01) continue;
+      const c = (a + b) / 2, L = b - a, H = y1 - y0;
+      if (ax === 'z') box(L, H, .2, wall, c, y0 + H / 2, off, g); else box(.2, H, L, wall, off, y0 + H / 2, c, g);
+    }
+  }
+}
+function windowFrame(g, x, y, z, w, h, rotY = 0) {
+  const f = new THREE.Group(); f.position.set(x, y, z); f.rotation.y = rotY; g.add(f);
+  const m = M('#f4f1ea');
+  box(w + .2, .12, .3, m, 0, -h / 2, 0, f); box(w + .2, .12, .3, m, 0, h / 2, 0, f);
+  box(.12, h, .3, m, -w / 2, 0, 0, f); box(.12, h, .3, m, w / 2, 0, 0, f); box(.08, h, .25, m, 0, 0, 0, f);
+  return f;
+}
+
+// ---------------------------------------------------------------- Figuren
+function faceTex(skin, mood = 'normal', old = false) {
+  return canvasTex(32, 32, (g) => {
+    g.fillStyle = skin; g.fillRect(0, 0, 32, 32); g.fillStyle = '#2a1a14';
+    if (mood === 'shock') { g.fillRect(8, 10, 5, 5); g.fillRect(19, 10, 5, 5); g.fillRect(13, 20, 6, 6); }
+    else if (mood === 'closed') { g.fillRect(8, 13, 5, 2); g.fillRect(19, 13, 5, 2); g.fillRect(12, 22, 8, 2); }
+    else {
+      g.fillRect(9, 12, 4, 4); g.fillRect(19, 12, 4, 4);
+      if (mood === 'smile') { g.fillRect(11, 21, 10, 2); g.fillRect(10, 20, 2, 2); g.fillRect(20, 20, 2, 2); }
+      else g.fillRect(12, 22, 8, 2);
+    }
+    if (old) { g.fillStyle = 'rgba(80,50,40,.35)'; g.fillRect(8, 8, 6, 1); g.fillRect(18, 8, 6, 1); g.fillRect(6, 17, 3, 1); g.fillRect(23, 17, 3, 1); }
+  });
+}
+function person(o = {}) {
+  const skin = o.skin || '#e8b48a', g = new THREE.Group();
+  const sk = M(skin), sh = M(o.shirt || '#ffffff'), pa = M(o.pants || '#2d3a5a');
+  const legs = new THREE.Group(); legs.position.y = .9; g.add(legs);
+  const legL = box(.35, .9, .35, pa, -.2, -.45, 0, legs), legR = box(.35, .9, .35, pa, .2, -.45, 0, legs);
+  const body = box(.9, 1.0, .5, sh, 0, 1.4, 0, g);
+  const head = new THREE.Group(); head.position.y = 2.25; g.add(head);
+  const faces = {}; for (const m of ['normal', 'smile', 'shock', 'closed']) faces[m] = new THREE.MeshStandardMaterial({map: faceTex(skin, m, o.old), roughness: .9});
+  const hm = new THREE.Mesh(new THREE.BoxGeometry(.65, .65, .65), [sk, sk, sk, sk, faces[o.mood || 'normal'], sk]);
+  hm.castShadow = true; head.add(hm);
+  if (o.hair) { box(.7, .18, .7, o.hair, 0, .36, 0, head); box(.7, .5, .15, o.hair, 0, .1, -.3, head); }
+  if (o.beard) { box(.66, .25, .1, o.beard, 0, -.22, .31, head); box(.66, .5, .1, o.beard, 0, -.1, .31, head).scale.set(1, .35, 1); }
+  if (o.coat) { box(.95, 1.2, .55, o.coat, 0, 1.3, 0, g); }
+  const arms = [-1, 1].map(s => { const a = new THREE.Group(); a.position.set(s * .6, 1.85, 0); g.add(a);
+    box(.28, .9, .28, o.coat ? M(o.coat) : sh, 0, -.45, 0, a); box(.26, .2, .26, sk, 0, -.95, 0, a); return a; });
+  g.userData = {legL, legR, armL: arms[0], armR: arms[1], head, hm, faces};
+  return g;
+}
+const setFace = (p, mood) => { p.userData.hm.material[4] = p.userData.faces[mood]; };
+function sit(p) { p.userData.legL.rotation.x = p.userData.legR.rotation.x = -Math.PI / 2; p.position.y -= .45; }
+
+// ---------------------------------------------------------------- Orte
+const places = {};
+function place(name, x) { const g = new THREE.Group(); g.position.x = x; scene.add(g); places[name] = g; g.userData.x = x; return g; }
+
+// ===== SCHLAFZIMMER (x=0)
+const bed = place('bed', 0);
+room(bed, 9, 3.2, 10, '#b9c8d8', '#a57a52', '#f2efe8', [{wand: 'N', x: 0, y: 1.0, w: 3.2, h: 1.6}]);
+windowFrame(bed, 0, 1.8, -5, 3.2, 1.6);
+const sky1 = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.MeshBasicMaterial({color: '#ffe2a8'})); sky1.position.set(0, 2, -14); bed.add(sky1);
+for (let i = 0; i < 6; i++) box(2 + rnd() * 2, 2 + rnd() * 3, 2, '#e9cfa6', -8 + i * 3.2, -1.5, -16 - rnd() * 2, bed);
+box(2.4, .5, 4.2, '#8a5a3c', 0, .25, 2.6, bed);                 // Bettgestell
+box(2.3, .35, 4.0, '#f4f1ea', 0, .65, 2.6, bed);                // Matratze
+const duvet = box(2.4, .3, 2.8, '#6f8fd8', 0, .9, 2.0, bed);    // Decke
+box(1.2, .25, .7, '#ffffff', 0, .95, 4.2, bed);                 // Kissen
+box(2.6, 1.6, .2, '#8a5a3c', 0, .8, 4.85, bed);                 // Kopfteil
+box(1.4, 2.6, .7, '#d9c3a0', -3.6, 1.3, -1, bed); box(.05, 2.4, .02, '#8a6b52', -3.6, 1.3, -.64, bed); // Schrank
+box(1.6, .1, .8, '#c49a6c', 3.3, 1.0, -1.5, bed); box(.1, 1, .1, '#8a6b52', 2.6, .5, -1.8, bed); box(.1, 1, .1, '#8a6b52', 4.0, .5, -1.8, bed);
+box(.3, .5, .3, '#ffd57a', 3.6, 1.3, -1.6, bed);                // Lampe
+box(1.2, .9, .05, '#ff8f6b', -2.6, 2.1, -4.88, bed); box(.8, 1.1, .05, '#5fe0d6', 2.6, 2.0, -4.88, bed); // Poster
+box(3.4, .05, 2.4, '#d96a6a', 0, .03, -1.2, bed);               // Teppich
+box(.5, .6, .5, '#c0704a', -3.8, .3, 3.8, bed); box(.7, .8, .7, '#3e8a52', -3.8, 1.0, 3.8, bed); // Pflanze
+const bedHands = [-.55, .55].map(x => { box(.36, .3, 1.1, '#8fb0e8', x, 1.14, 2.25, bed); return box(.3, .2, .42, '#e8b48a', x, 1.12, 1.5, bed); });
+const bedLight = new THREE.PointLight('#ffd9a0', 12, 12, 1.5); bedLight.position.set(0, 2.4, -3.5); bed.add(bedLight);
+
+// ===== KÜCHE (x=100)
+const kit = place('kit', 100);
+room(kit, 9, 3.2, 10, '#e8dcc0', '#9fb3c8', '#f4f1ea', [{wand: 'N', x: 1.5, y: 1.1, w: 2.6, h: 1.5}, {wand: 'E', x: 2.5, y: 0, w: 1.2, h: 2.4}]);
+windowFrame(kit, 1.5, 1.85, -5, 2.6, 1.5);
+const sky2 = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.MeshBasicMaterial({color: '#bfe3ff'})); sky2.position.set(0, 2, -14); kit.add(sky2);
+box(5, 1, .8, '#f4f1ea', -1.2, .5, -4.4, kit); box(5, .08, .85, '#6b6f78', -1.2, 1.04, -4.4, kit); // Arbeitsfläche
+box(1.1, 2.4, .9, '#dfe6ee', -4.0, 1.2, -4.2, kit);                                                // Kühlschrank
+box(.3, .3, .3, '#ff6f61', -2.0, 1.25, -4.4, kit); box(.4, .25, .3, '#ffd25e', -1.3, 1.2, -4.4, kit);
+box(2.2, .12, 1.6, '#b07a4a', 0, 1.05, 0, kit);                                                   // Tisch
+for (const [x, z] of [[-1, -.7], [1, -.7], [-1, .7], [1, .7]]) box(.12, 1, .12, '#8a5a3c', x, .5, z, kit);
+const plate = box(.6, .05, .6, '#ffffff', -.35, 1.14, .35, kit); box(.4, .08, .35, '#e0a25a', -.35, 1.2, .35, kit); // Toast
+const mugG = new THREE.Group(); kit.add(mugG); mugG.position.set(.45, 1.11, .45);
+box(.22, .28, .22, '#5fe0d6', 0, .14, 0, mugG); box(.06, .15, .06, '#5fe0d6', .14, .15, 0, mugG);
+const mugHand = box(.24, .2, .3, '#e8b48a', .2, .12, .12, mugG);
+box(.32, .2, .45, '#e8b48a', -.55, 1.18, .8, kit);                                                 // linke Hand
+const mate = person({skin: '#c98e62', shirt: '#ff9a4a', hair: '#2b1c14', mood: 'smile'});
+mate.position.set(0, 0, -1.6); sit(mate); kit.add(mate);
+box(.9, .1, .9, '#8a5a3c', 0, .45, -1.6, kit);
+const door1 = box(.1, 2.4, 1.2, '#8a5a3c', 4.45, 1.2, 2.5, kit);
+const kitLight = new THREE.PointLight('#fff1d6', 14, 12, 1.5); kitLight.position.set(0, 2.8, 0); kit.add(kitLight);
+
+// ===== STRASSE (x=200)
+const str = place('str', 200);
+box(80, .1, 120, '#7fae5a', 0, -.06, -20, str);                       // Wiese
+box(3, .12, 120, '#c9c3b8', -3, 0, -20, str);                          // Gehweg links
+box(80, .1, 7, '#3d4048', 0, .01, -12.5, str);                          // Querstraße
+for (let i = 0; i < 6; i++) box(.5, .03, 2.6, '#f4f4f4', -4.2 + i * .8, .07, -12.5, str); // Zebrastreifen
+for (let i = -6; i < 7; i++) box(1.6, .02, .15, '#f4f4f4', i * 5, .07, -12.5, str);
+box(3, .12, 60, '#c9c3b8', -3, 0, -45, str);
+const houseCols = ['#e8c39e', '#d98f7a', '#c9d6e8', '#f1e3b5', '#a9c9a4', '#e0b0c8'];
+for (let i = 0; i < 9; i++) {
+  for (const side of [-1, 1]) {
+    const h = 4 + rnd() * 4, z = 8 - i * 7 - (i > 2 ? 4 : 0);
+    if (Math.abs(z + 12.5) < 5) continue;
+    const hx = side < 0 ? -10 : 9;
+    box(6, h, 5, houseCols[Math.floor(rnd() * 6)], hx, h / 2, z, str);
+    box(6.4, 1, 5.4, '#8a4a3a', hx, h + .5, z, str);
+    for (let k = 0; k < 2; k++) box(.1, 1, 1, '#9fd3ff', hx - side * 3.05, h * .55, z - 1.2 + k * 2.4, str);
+  }
+}
+for (let i = 0; i < 6; i++) { const z = 4 - i * 9; box(.3, 2, .3, '#7a5a40', -5, 1, z, str); box(1.6, 1.6, 1.6, '#3e8a52', -5, 2.6, z, str); }
+box(.15, 3, .15, '#333', -4.9, 1.5, -9.2, str); box(.4, 1, .3, '#222', -4.9, 3.2, -9.2, str);
+const ampel = box(.25, .25, .05, new THREE.MeshBasicMaterial({color: '#ff3b3b'}), -4.9, 3.45, -9.03, str);
+const car = new THREE.Group(); str.add(car);
+box(4.2, 1.0, 2, '#d63c3c', 0, .8, 0, car); box(2.4, .8, 1.8, '#d63c3c', .3, 1.7, 0, car);
+box(2.2, .6, 1.85, '#9fd3ff', .3, 1.75, 0, car);
+for (const [x, z] of [[-1.3, -.95], [1.3, -.95], [-1.3, .95], [1.3, .95]]) box(.8, .8, .3, '#222', x, .4, z, car);
+const hlM = new THREE.MeshBasicMaterial({color: '#fffbe0'});
+box(.1, .3, .4, hlM, -2.12, .9, -.6, car); box(.1, .3, .4, hlM, -2.12, .9, .6, car);
+const carLight = new THREE.SpotLight('#fff6d0', 0, 40, .5, .5, 1); carLight.position.set(-2.2, .9, 0); car.add(carLight);
+const clT = new THREE.Object3D(); clT.position.set(-12, 0, 0); car.add(clT); carLight.target = clT;
+const walkers = [];
+for (let i = 0; i < 4; i++) { const p = person({shirt: houseCols[i], hair: '#3b2a20', skin: ['#f1c7a0', '#8d5a3b', '#e8b48a', '#c98e62'][i]});
+  p.position.set(-3.4 + (i % 2) * .8, 0, -20 - i * 6); p.rotation.y = i % 2 ? 0 : Math.PI; str.add(p); walkers.push(p); }
+
+// ===== KRANKENHAUS (x=300)
+const hos = place('hos', 300);
+room(hos, 8, 3.2, 9, '#cfe0dc', '#b8c4c8', '#f2f4f4', [
+  {wand: 'N', x: 0, y: .7, w: 1.4, h: 1.8},     // Spiegel (Durchblick in Spiegelraum)
+  {wand: 'W', x: -.5, y: .9, w: 3, h: 1.6},     // Fenster
+  {wand: 'E', x: -2.5, y: 0, w: 1.2, h: 2.4}]); // Tür
+box(1.6, .12, 2.0, '#dfe7ea', 0, 3.05, 0, hos).material = new THREE.MeshBasicMaterial({color: '#cfd8dc'}); // Deckenlampe
+box(1.0, .12, 1.0, '#ffffff', 0, 3.05, 2.6, hos).material = new THREE.MeshBasicMaterial({color: '#ffffff'});
+// Bett
+box(2.2, .6, 4.4, '#d8dde2', 0, .5, 2.3, hos); box(2.3, 1.4, .15, '#9aa3ab', 0, 1.0, 4.5, hos);
+const blanket = box(2.1, .3, 3.0, '#9fc3e8', 0, .95, 1.8, hos);
+box(.5, .35, .5, '#9fc3e8', -.45, 1.15, .6, hos); box(.5, .35, .5, '#9fc3e8', .45, 1.15, .6, hos); // Füße
+const hosHandL = box(.32, .2, .45, '#d9a57e', -.6, 1.18, 2.6, hos);
+const hosHandR = box(.32, .2, .45, '#d9a57e', .6, 1.18, 2.6, hos);
+// Monitor
+box(.12, 1.6, .12, '#888', -1.6, .8, 2.6, hos);
+const ecgCanvas = document.createElement('canvas'); ecgCanvas.width = 256; ecgCanvas.height = 160;
+const ecgTex = new THREE.CanvasTexture(ecgCanvas); ecgTex.colorSpace = THREE.SRGBColorSpace;
+const mon = new THREE.Group(); mon.position.set(-1.6, 1.9, 2.6); mon.rotation.y = .6; hos.add(mon);
+box(1.0, .7, .25, '#2a2f36', 0, 0, 0, mon);
+const scr = new THREE.Mesh(new THREE.PlaneGeometry(.9, .58), new THREE.MeshBasicMaterial({map: ecgTex})); scr.position.z = .13; mon.add(scr);
+// Spiegelrahmen + Spiegelraum (fake Spiegelbild hinter der Wand)
+const mf = M('#c9a86a');
+box(1.6, .12, .25, mf, 0, .64, -4.5, hos); box(1.6, .12, .25, mf, 0, 2.56, -4.5, hos);
+box(.12, 1.92, .25, mf, -.74, 1.6, -4.5, hos); box(.12, 1.92, .25, mf, .74, 1.6, -4.5, hos);
+const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.8), new THREE.MeshStandardMaterial({color: '#cfe8ff', transparent: true, opacity: .12, roughness: .05, metalness: .5}));
+glass.position.set(0, 1.6, -4.48); hos.add(glass);
+const mr = new THREE.Group(); hos.add(mr); mr.position.z = -9;
+box(8, 3.2, .2, '#cfe0dc', 0, 1.6, -4.4, mr); box(8, .2, 9, '#b8c4c8', 0, -.1, 0, mr); box(.2, 3.2, 9, '#cfe0dc', 4, 1.6, 0, mr); box(.2, 3.2, 9, '#cfe0dc', -4, 1.6, 0, mr);
+box(8, .2, 9, '#f2f4f4', 0, 3.3, 0, mr);
+box(2.2, .6, 4.4, '#d8dde2', 0, .5, -2.1, mr); box(2.1, .3, 3.0, '#9fc3e8', 0, .95, -1.6, mr); box(2.3, 1.4, .15, '#9aa3ab', 0, 1.0, -4.3, mr);
+const oldMe = person({skin: '#d9a57e', shirt: '#9fc3e8', hair: '#d8d8d8', beard: '#e0e0e0', old: true});
+oldMe.position.set(0, .35, -3.6); oldMe.rotation.x = -.25; mr.add(oldMe);
+const mrLight = new THREE.PointLight('#ffffff', 6, 8, 1.5); mrLight.position.set(0, 2.6, 0); mr.add(mrLight);
+// Tür + Ärztin
+const doorPivot = new THREE.Group(); doorPivot.position.set(4, 0, -1.9); hos.add(doorPivot);
+box(.1, 2.4, 1.2, '#c9a86a', 0, 1.2, -.6, doorPivot);
+const doc = person({skin: '#8d5a3b', shirt: '#7bc9c9', pants: '#7bc9c9', hair: '#1c1410', coat: '#ffffff'});
+doc.rotation.y = -Math.PI / 2; doc.position.set(6, 0, -2.4); hos.add(doc);
+box(.2, .6, .02, '#3a6fd8', 0, 1.5, .29, doc);   // Namensschild/Stethoskop-Andeutung
+// Fenster -> fremde Stadt
+windowFrame(hos, -4, 1.7, -.5, 3, 1.6, Math.PI / 2);
+const alien = new THREE.Group(); hos.add(alien);
+const skyA = new THREE.Mesh(new THREE.SphereGeometry(150, 24, 16), new THREE.MeshBasicMaterial({color: '#3b2a6b', side: THREE.BackSide}));
+alien.add(skyA);
+const moon1 = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 12), new THREE.MeshBasicMaterial({color: '#ffb3e6'})); moon1.position.set(-120, 38, 14); alien.add(moon1);
+const moon2 = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 12), new THREE.MeshBasicMaterial({color: '#9ffff0'})); moon2.position.set(-110, 26, -18); alien.add(moon2);
+const spinners = [];
+for (let i = 0; i < 34; i++) {
+  const x = -45 - rnd() * 90, z = -90 + i * 5.4 + rnd() * 3, h = 8 + rnd() * 26;
+  const c = ['#5fe0d6', '#ff7ad9', '#ffd25e', '#9b8cff', '#ff6f61'][i % 5];
+  const b = box(2 + rnd() * 4, h, 2 + rnd() * 4, new THREE.MeshStandardMaterial({color: c, emissive: c, emissiveIntensity: .25, roughness: .6}), x, h / 2 - 8, z, alien);
+  b.rotation.y = rnd() * 3; b.rotation.z = (rnd() - .5) * .3;
+  if (i % 4 === 0) { const f = box(3, 3, 3, b.material, x, h + 4 + rnd() * 8, z, alien); spinners.push(f); }
+}
+const ring = new THREE.Mesh(new THREE.TorusGeometry(14, .6, 8, 48), new THREE.MeshBasicMaterial({color: '#9ffff0'})); ring.position.set(-90, 24, 0); ring.rotation.y = Math.PI / 2; alien.add(ring);
+const hosLight = new THREE.PointLight('#eaf6ff', 14, 12, 1.4); hosLight.position.set(0, 2.8, 1); hos.add(hosLight);
+
+// ---------------------------------------------------------------- Zerfallen (Erinnerungen)
+function prepCrumble(g) {
+  g.userData.parts = g.children.filter(c => !c.isLight).map(c => {
+    const bb = new THREE.Box3().setFromObject(c), sz = bb.getSize(V(0, 0, 0)), big = Math.max(sz.x, sz.y, sz.z) > 5;
+    const out = V(c.position.x, c.position.y - 1.5, c.position.z).normalize();
+    return {o: c, p: c.position.clone(), r: c.rotation.clone(), s: c.scale.clone(), big,
+      v: big ? out.multiplyScalar(14 + rnd() * 6) : V((rnd() - .5) * 2.5, .6 + rnd() * 1.6, (rnd() - .5) * 2.5),
+      w: V(rnd() * 2, rnd() * 2, rnd() * 2).multiplyScalar(big ? .5 : 1.2), d: big ? rnd() * .15 : .2 + rnd() * .5};
+  });
+}
+function crumble(g, k) {
+  for (const q of g.userData.parts) {
+    const u = Math.max(0, k * 1.6 - q.d);
+    q.o.position.set(q.p.x + q.v.x * u, q.p.y + q.v.y * u - (q.big ? 0 : 1.2) * u * u, q.p.z + q.v.z * u);
+    q.o.rotation.set(q.r.x + q.w.x * u, q.r.y + q.w.y * u, q.r.z + q.w.z * u);
+    const s = Math.max(0.001, 1 - u * .35); q.o.scale.set(q.s.x * s, q.s.y * s, q.s.z * s);
+  }
+}
+for (const n of ['bed', 'kit', 'str']) prepCrumble(places[n]);
+
+// ---------------------------------------------------------------- Orte aktivieren
+const LOOK = {
+  bed: {bg: '#ffe2a8', fog: ['#ffe9c4', 15, 40], hemi: ['#fff3e0', '#7a6a5a', 1.4], sun: ['#ffe0b0', 2.6, V(-3, 9, -14)]},
+  kit: {bg: '#bfe3ff', fog: ['#e7f2ff', 15, 40], hemi: ['#ffffff', '#7a6a5a', 1.4], sun: ['#fff2d0', 2.4, V(4, 9, -14)]},
+  str: {bg: '#a9d4ff', fog: ['#cfe6ff', 30, 110], hemi: ['#dfefff', '#6a8a5a', 1.5], sun: ['#fff0d0', 2.8, V(-12, 20, 6)]},
+  hos: {bg: '#3b2a6b', fog: ['#3b2a6b', 60, 260], hemi: ['#e8f4ff', '#5a6a70', 1.1], sun: ['#cfe0ff', 1.2, V(-14, 12, 4)]},
+};
+function show(name, k = 0) {
+  for (const [n, g] of Object.entries(places)) g.visible = n === name;
+  const L = LOOK[name], X = places[name].userData.x;
+  scene.background = new THREE.Color(L.bg);
+  scene.fog = new THREE.Fog(...L.fog);
+  hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
+  sun.color.set(L.sun[0]); sun.intensity = L.sun[1];
+  sun.position.set(X + L.sun[2].x, L.sun[2].y, L.sun[2].z); sun.target.position.set(X, 0, 0);
+  if (places[name].userData.parts) crumble(places[name], k);
+  if (k > 0) { // Erinnerung zerfällt: Welt wird dunkel
+    const c = new THREE.Color(L.bg).lerp(new THREE.Color('#05060a'), clamp(k * 1.3));
+    scene.background = c; scene.fog = new THREE.Fog(c, L.fog[1], L.fog[2]);
+  }
+}
+const cam = (X, pos, look, roll = 0, fov = 60) => {
+  camera.position.set(X + pos.x, pos.y, pos.z); camera.lookAt(X + look.x, look.y, look.z);
+  camera.rotateZ(roll); if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+};
+const lerpV = (a, b, k) => a.clone().lerp(b, k);
+
+// ---------------------------------------------------------------- EKG
+function ecgVal(t) {
+  if (t >= BEATS.flatline[0]) return 0;
+  let v = 0;
+  for (const b of BEATS.beats) {
+    const d = t - b; if (d < -0.05 || d > .5) continue;
+    if (d < 0) v += .15 * Math.sin((d + .05) / .05 * Math.PI);           // P
+    else if (d < .03) v += d / .03;                                       // R hoch
+    else if (d < .06) v += 1 - (d - .03) / .03 * 1.35;                    // runter
+    else if (d < .09) v += -.35 + (d - .06) / .03 * .35;                   // S
+    else if (d > .2 && d < .38) v += .22 * Math.sin((d - .2) / .18 * Math.PI); // T
+  }
+  return v;
+}
+function drawEcg(t) {
+  const g = ecgCanvas.getContext('2d'), W = 256, H = 160;
+  g.fillStyle = '#071a14'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(80,255,160,.12)'; g.lineWidth = 1;
+  for (let x = 0; x < W; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  const flat = t >= BEATS.flatline[0];
+  g.strokeStyle = flat ? '#ff5a5a' : '#4dff9a'; g.lineWidth = 3; g.beginPath();
+  for (let x = 0; x <= 200; x += 2) { const tt = t - 2.5 + x / 200 * 2.5; const y = 95 - ecgVal(tt) * 50; x ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.stroke();
+  const past = BEATS.beats.filter(b => b <= t); let bpm = 71;
+  if (past.length > 1) bpm = Math.round(60 / (past[past.length - 1] - past[past.length - 2]));
+  if (flat) bpm = 0;
+  g.fillStyle = flat ? '#ff5a5a' : '#4dff9a'; g.font = 'bold 34px Inter'; g.fillText(String(bpm), 205, 50);
+  g.font = '14px Inter'; g.fillText('HF', 210, 18); g.fillStyle = '#7fd4ff'; g.font = 'bold 22px Inter'; g.fillText('97', 210, 100); g.fillText('%', 238, 100);
+  ecgTex.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- Zeitplan
+const Z = n => ZEITEN[n - 1];
+const BX = 0, KX = 100, SX = 200, HX = 300;
+function bedroomShot(t, t0) { // Aufwachen + Aufsetzen, lokal ab t0 (= Start "Du wachst auf")
+  const u = t - t0;
+  const sitK = ease(seg(u, .5, 2.4));
+  const pos = lerpV(V(.15, 1.15, 3.9), V(0, 1.85, 3.0), sitK);
+  const look = lerpV(V(0, 2.0, -5), V(.4, 1.3, -5), sitK);
+  pos.x += Math.sin(t * .8) * .03; pos.y += Math.sin(t * 1.1) * .02;
+  cam(BX, pos, look, Math.sin(t * .6) * .01, 62);
+}
+
+window.renderAt = (t) => {
+  const $ = id => document.getElementById(id);
+  let hud = null, big = false, black = 0, white = 0, lid = 0, tint = 0, blur = 0;
+  for (const p of walkers) { p.userData.legL.rotation.x = Math.sin(t * 6) * .5; p.userData.legR.rotation.x = -Math.sin(t * 6) * .5; }
+  for (const s of spinners) { s.rotation.y = t * .6; s.rotation.x = t * .3; }
+  ring.rotation.x = t * .2;
+  drawEcg(t);
+
+  if (t < Z(2).start - .1) {                                 // 0: Titel, liegend, Kamera driftet
+    show('bed');
+    const k = ease(seg(t, 0, 3.4));
+    cam(BX, lerpV(V(-.6, 1.4, 3.6), V(.15, 1.15, 3.9), k), V(0, 2.0, -5), .02 * (1 - k), 62);
+    lid = clamp(1 - t / .6) * 0 + fade(t, 3.05, 3.4, .12) * 0; // (Blinzeln beim Aufwachen siehe unten)
+  } else if (t < Z(4).start - .25) {                          // 1: Aufwachen, Aufsetzen
+    show('bed'); bedroomShot(t, Z(2).start - .15);
+    const u = t - (Z(2).start - .15); lid = u < .35 ? 1 - u / .35 : (u > .7 && u < .9 ? Math.sin((u - .7) / .2 * Math.PI) : 0);
+    hud = ['ZUHAUSE', '07:12'];
+  } else if (t < Z(6).start - .3) {                           // 2: Küche
+    show('kit'); hud = ['ZUHAUSE', '07:31'];
+    const a = Z(4).start - .25, u = t - a;
+    const lift = Math.sin(clamp((t - Z(4).start) / 1.3) * Math.PI);
+    mugG.position.set(.45 - lift * .25, 1.11 + lift * .35, .45 + lift * .55); mugG.rotation.x = -lift * .4;
+    mate.userData.armR.rotation.z = Math.PI * .85 + Math.sin(t * 9) * .35; mate.userData.armR.rotation.x = 0;
+    const stand = ease(seg(t, Z(5).start + .3, Z(6).start - .3));
+    cam(KX, lerpV(V(0, 1.85, 2.5), V(.6, 2.2, 1.9), stand), lerpV(V(0, 1.25, -1.3), V(4.5, 1.5, 2.3), stand), 0, 60);
+  } else if (t < Z(8).start) {                                // 3: Straße, Auto, Aufprall
+    show('str'); hud = ['AUF DEM WEG', '07:48'];
+    const a = Z(6).start - .3, impact = Z(7).ende - .1;
+    const walkK = seg(t, a, impact - .2);
+    const z = -3.5 - walkK * 6.6, bob = Math.abs(Math.sin(t * 7)) * .06;
+    const turn = ease(seg(t, Z(7).start - .1, Z(7).start + .7));
+    let pos = V(-3 + walkK * 1.2, 1.75 + bob, z), look = lerpV(V(-2.4, 1.6, z - 8), V(8, 1.2, -12.6), turn);
+    car.position.set(14 * (impact - t) + .5, 0, -13.6); car.rotation.y = 0;
+    carLight.intensity = 60;
+    ampel.material.color.set(t > Z(6).start + .8 ? '#ff3b3b' : '#3bff6b');
+    let roll = 0;
+    if (t > impact) { const u = t - impact; pos = V(pos.x - u * 2, 1.75 + u * 5 - u * u * 3, z - u * 3); look = V(pos.x - 3, 1 - u * 12, z + 6); roll = u * 5; car.position.x = .5 - u * 10; white = clamp(1 - u * 2.2); black = seg(t, impact + .2, Z(8).start); }
+    cam(SX, pos, look, roll, 62);
+  } else if (t < Z(11).start) {                               // 4: Schwarz
+    show('hos'); cam(HX, V(0, 1.3, 3.4), V(0, 3.2, 1.6), 0, 60); black = 1;
+    hud = ['???', '07:49'];
+    if (t > Z(10).ende + .25) { const u = seg(t, Z(10).ende + .25, Z(11).start + .9); black = 0; lid = 1 - ease(u); blur = 10 * (1 - u); }
+  } else if (t < Z(12).start - .1) {                          // 5: Auge geht auf, Deckenlampe
+    show('hos'); const u = seg(t, Z(11).start, Z(12).start - .1);
+    const blinks = Math.max(0, Math.sin(clamp((t - Z(11).start - .9) / .3) * Math.PI)) * .9;
+    lid = Math.max(clamp(1 - (t - Z(11).start + .9) / 1.5), blinks); blur = 8 * clamp(1 - u * 1.3);
+    cam(HX, V(0, 1.3, 3.4), lerpV(V(0, 3.2, 1.6), V(0, 1.6, -3), ease(seg(u, .45, 1))), 0, 60);
+    hud = t > Z(11).start + .4 ? ['KRANKENHAUS', '???'] : null;
+  } else if (t < Z(16).start - .3) {                          // 6: Bett -> Spiegel -> Spiegelbild
+    show('hos'); hud = ['KRANKENHAUS', '???'];
+    const toMirror = ease(seg(t, Z(13).start, Z(14).start + .4));
+    const zoom = ease(seg(t, Z(14).start, Z(15).ende));
+    const fov = 60 - toMirror * 22 - zoom * 12;
+    cam(HX, lerpV(V(0, 1.55, 3.6), V(0, 1.65, 3.2), toMirror), lerpV(V(0, 1.1, -3), V(0, 1.7, -4.5), toMirror), 0, fov);
+    const raise = ease(seg(t, Z(14).start + .3, Z(14).start + 1.1));
+    oldMe.userData.armL.rotation.x = -raise * 1.9;                         // Spiegelbild hebt Hand
+    hosHandR.position.set(.6 - raise * .1, 1.18 + raise * .55, 2.6 - raise * .3);
+    oldMe.userData.head.rotation.y = Math.sin(t * .8) * .06;
+    setFace(oldMe, t > Z(15).start ? 'shock' : 'normal');
+  } else if (t < Z(18).start - .35) {                         // 7: Ärztin kommt herein
+    show('hos'); hud = ['KRANKENHAUS', '???'];
+    hosHandR.position.set(.6, 1.18, 2.6);
+    const open = ease(seg(t, Z(16).start - .1, Z(16).start + .7));
+    doorPivot.rotation.y = -open * 1.6;
+    const walk = ease(seg(t, Z(16).start + .3, Z(16).ende + .2));
+    doc.position.set(5.5 - walk * 3, 0, -2.4 + walk * 1.0);
+    doc.userData.legL.rotation.x = Math.sin(t * 8) * .5 * (walk < 1 ? 1 : 0); doc.userData.legR.rotation.x = -doc.userData.legL.rotation.x;
+    const shock = ease(seg(t, Z(17).start + .2, Z(17).start + .6));
+    doc.userData.armL.rotation.x = doc.userData.armR.rotation.x = -shock * 1.2;
+    doc.userData.armL.rotation.z = shock * .3; doc.userData.armR.rotation.z = -shock * .3;
+    setFace(doc, shock > .5 ? 'shock' : 'normal');
+    const turn = ease(seg(t, Z(16).start - .3, Z(16).start + .6));
+    const push = ease(seg(t, Z(17).start, Z(17).ende));
+    cam(HX, V(0, 1.6, 3.3), lerpV(V(0, 1.6, -4.5), V(2.6, 1.9, -1.4), turn), 0, 50 - push * 12);
+  } else if (t < Z(20).start - .3) {                          // 8: Enthüllung auf Schwarz
+    show('hos'); black = 1; cam(HX, V(0, 1.6, 3.3), V(0, 1.6, -4.5));
+    hud = t > Z(19).start - .15 ? ['IM KOMA', '31 JAHRE'] : null; big = true;
+  } else if (t < Z(22).start - .3) {                          // 9: Erinnerungen zerfallen
+    hud = null;
+    const s1 = Z(20).start - .3, s2 = s1 + 1.15, s3 = s2 + 1.15, s4 = Z(21).start - .1;
+    if (t < s2) { show('bed', ease(seg(t, s1 + .35, s2 + .3)) * .7); cam(BX, V(0, 1.85, 3.0), V(.4, 1.3, -5), 0, 62); }
+    else if (t < s3) { show('kit', ease(seg(t, s2 + .2, s3 + .3)) * .7); cam(KX, V(0, 1.85, 2.5), V(0, 1.25, -1.3), 0, 60); }
+    else if (t < s4) { show('str', ease(seg(t, s3 + .2, s4 + .3)) * .7); cam(SX, V(-2.6, 1.75, -7.5), V(4, 1.4, -13), 0, 62); }
+    else { const k = seg(t, s4, Z(22).start - .3); show('bed', .3 + k * .9); cam(BX, V(0, 2.2 + k * 2, 3.6 + k * 3), V(0, 1, -2), k * .2, 62 + k * 10); black = clamp((k - .75) * 4); }
+  } else if (t < Z(23).start - .2) {                          // 10: Krankenhaus, Fakt, langsame Fahrt
+    for (const n of ['bed', 'kit', 'str']) crumble(places[n], 0);
+    show('hos'); hud = ['IM KOMA', 'TAG 11.323'];
+    const k = ease(seg(t, Z(22).start - .3, Z(23).start - .2));
+    cam(HX, lerpV(V(2.6, 2.4, 3.9), V(1.2, 1.9, 2.4), k), lerpV(V(-.5, .9, 0), V(-1.6, 1.6, 1.6), k), 0, 58);
+    black = clamp(1 - (t - Z(22).start + .3) / .4);
+    doc.visible = false;
+  } else if (t < Z(25).start - .2) {                          // 11: Fenster, fremde Welt
+    show('hos'); hud = ['IM KOMA', 'TAG 11.323']; doc.visible = false;
+    const k = ease(seg(t, Z(23).start - .2, Z(24).start + .3)), z2 = ease(seg(t, Z(24).start, Z(25).start));
+    cam(HX, lerpV(V(.2, 1.7, 2.6), V(-1.8, 1.75, .2), k), lerpV(V(-1.6, 1.6, 1.6), V(-20, 4 + z2 * 4, -2), k), 0, 60 - z2 * 10);
+  } else if (t < Z(27).start - .3) {                          // 12: Monitor piept schneller, Dunkelheit
+    show('hos'); hud = ['IM KOMA', 'TAG 11.323']; doc.visible = false;
+    const k = ease(seg(t, Z(25).start - .2, Z(25).start + .6));
+    const shake = t > 53.5 ? (Math.sin(t * 50) * .006) : 0;
+    cam(HX, lerpV(V(-.6, 1.8, 3.8), V(-.95, 1.95, 3.55), k), V(-1.6 + shake, 1.9, 2.6), shake * 2, 45 - k * 8);
+    const last = BEATS.beats.filter(b => b <= t).pop() || 0;
+    tint = t > 52.6 ? clamp(1 - (t - last) * 4) * .45 : 0;
+    if (t > BEATS.flatline[0]) tint = .35;
+    lid = ease(seg(t, Z(26).start, Z(26).ende + .3)); blur = lid * 6;
+  } else {                                                     // 13: Schleife – wieder zuhause
+    show('bed'); doc.visible = true; bedroomShot(t, Z(27).start - .15);
+    const u = t - (Z(27).start - .15); lid = u < .35 ? 1 - u / .35 : (u > .7 && u < .9 ? Math.sin((u - .7) / .2 * Math.PI) : 0);
+    hud = ['ZUHAUSE', '07:12'];
+  }
+  renderer.render(scene, camera);
+
+  // ---- Overlays
+  $('title').style.opacity = clamp(1 - (t - 2.9) / .35) * clamp(t / .3);
+  $('hud').className = big ? 'big' : '';
+  $('hud').style.opacity = hud ? 1 : 0;
+  if (hud) { $('hk').textContent = hud[0]; $('hv').textContent = hud[1]; }
+  let s = '', o = 0;
+  for (let i = 1; i < ZEITEN.length; i++) {                   // Zeile 1 = Titel, kein Untertitel
+    const z = ZEITEN[i], next = ZEITEN[i + 1];
+    const a = z.start - .08, b = next ? Math.min(z.ende + .35, next.start - .08) : z.ende + .4;
+    if (t >= a && t < b) {
+      s = z.text; o = fade(t, a, b, .12);
+      if (z.nr === 22) { // langer Satz in zwei Hälften
+        const cut = z.start + (z.ende - z.start) * .52;
+        s = t < cut ? 'Viele Patienten auf der Intensivstation erzählen später von Träumen,' : '… die sich echter angefühlt haben als die Wirklichkeit.';
+      }
+    }
+  }
+  const endT = ZEITEN[ZEITEN.length - 1].ende + .45;
+  if (t >= endT) { s = 'Aber welcher Morgen … ist der echte?'; o = clamp((t - endT) / .3); }
+  $('sub').textContent = s; $('sub').style.opacity = o;
+  $('black').style.opacity = black; $('white').style.opacity = white; $('tint').style.opacity = tint;
+  // Augenlid als Kreis-Maske (offen = 0)
+  const r = (1 - clamp(lid)) * 110;
+  $('lid').style.opacity = lid > 0.001 ? 1 : 0;
+  $('lid').style.background = `radial-gradient(ellipse ${r * 1.1}% ${r * .75}% at 50% 48%, rgba(0,0,0,0) 70%, #000 100%)`;
+  document.getElementById('c').style.filter = blur > .05 ? `blur(${blur.toFixed(2)}px)` : 'none';
+};
+window.ready = true;
+</script>
+</body></html>

@@ -1,0 +1,227 @@
+// ===================================================================== Kamera & Licht
+const camOff = new THREE.Vector3();
+function cam(pos, look, roll = 0, fov = 55, fokus) {
+  camera.position.copy(pos).add(camOff); camera.up.set(0, 1, 0); camera.lookAt(look.clone().add(camOff)); camera.rotateZ(roll);
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  focusDist = fokus ?? pos.distanceTo(look);
+}
+const wackeln = (t, f = 1) => V(Math.sin(t * 1.3) * .012 + Math.sin(t * 2.9) * .006, Math.sin(t * 1.7) * .01 + Math.sin(t * 3.3) * .004, 0).multiplyScalar(f);
+const sm = x => { x = clamp(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const bez = (a, b, c, d, m) => { const i = 1 - m; return a.clone().multiplyScalar(i * i * i).add(b.clone().multiplyScalar(3 * i * i * m)).add(c.clone().multiplyScalar(3 * i * m * m)).add(d.clone().multiplyScalar(m * m * m)); };
+function fahrt(t, keys) {
+  if (t <= keys[0][0]) return keys[0][1]; for (let i = 0; i < keys.length - 1; i++) { const [a, A] = keys[i], [b, B] = keys[i + 1];
+    if (t < b) { const k = sm((t - a) / (b - a)); return typeof A === 'number' ? lerp(A, B, k) : lerpV(A, B, k); } } return keys[keys.length - 1][1];
+}
+function sonneAuf(ziel, off, int, col) { sun.intensity = int; sun.color.set(col); sun.target.position.copy(ziel); sun.position.copy(ziel).add(off); sun.target.updateMatrixWorld(); }
+function lichtHalle() { sun.intensity = 0; hemi.intensity = .4; hemi.color.set('#fff0dc'); hemi.groundColor.set('#5a4030'); scene.fog = null; renderer.toneMappingExposure = 1.05; scene.environmentIntensity = .2; }
+function lichtKZ() { sun.intensity = 0; hemi.intensity = .45; hemi.color.set('#fff0dc'); hemi.groundColor.set('#6a5a48'); scene.fog = null; renderer.toneMappingExposure = .95; scene.environmentIntensity = .2; }
+function lichtFH(ziel) { sonneAuf(ziel, V(-8, 20, 10), .8, '#e8ecf0'); hemi.intensity = 1.3; hemi.color.set('#d8dee4'); hemi.groundColor.set('#5a5a4a'); scene.fog = new THREE.Fog('#bcc0c0', 6, 40); renderer.toneMappingExposure = .95; scene.environmentIntensity = .12; }
+function lichtGang() { sun.intensity = 0; hemi.intensity = .25; hemi.color.set('#dfe8ff'); hemi.groundColor.set('#3a3a3a'); scene.fog = null; renderer.toneMappingExposure = 1.0; scene.environmentIntensity = .15; }
+
+// ===================================================================== Ablauf
+const blickZiel = (fn, t) => [fn(t), fn(t - .15)];
+const Zs = n => Z(n).start, Ze = n => Z(n).ende;
+const HI = (x, y, z) => V(250 + x, y, z), KZ = (x, y, z) => V(400 + x, y, z), FH = (x, y, z) => V(500 + x, y, z), GA = (x, y, z) => V(600 + x, y, z);
+function figur(p, ort, x, z, rotY, t, {weg = 0, lauf = 0, gang: g = 0, extra = {}, ziel = null, anteil = .8, ph = 1, atem = .6} = {}) {
+  if (ort) zu(p, ort);
+  let P = lebendig(addieren(addieren(POSEN.stehen, gehen(weg / (lauf > .5 ? 3.4 : 1.8) * 6.283, lauf, g)), extra), t, ph, atem);
+  const basis = {x, y: 0, z, rotY}; p.userData._basis = basis;
+  if (ziel) { const [a, k] = blickZiel(ziel, t); P = blick(p, P, a, k, anteil); }
+  pose(p, P, basis);
+}
+const redet = (n, t, von = 0, bis = 99) => Z(n).woerter.some((w, i) => i >= von && i < bis && t > w.s && t < w.e + .05) && Math.sin(t * 34) > -.4;
+// Wege in der Halle
+const ICHPOS = V(-2.1, 0, .3), BRPOS = V(-2.1, 0, 1.45), BR0 = V(0, 0, 6.9);
+const tB0 = () => Zs(2) - .6;
+function bruderWeg(t) { const u = clamp((t - tB0()) / 5.0), p = (u - u ** 4 / 4) / .75, P = lerpV(BR0, BRPOS, p), d = BRPOS.clone().sub(BR0);
+  return {x: P.x, z: P.z, weg: p * d.length(), gang: 1 - p ** 4, rot: p > .97 ? Math.PI : Math.atan2(d.x, d.z)}; }
+const KOPF_ICH = HI(-2.1, 1.97, .3), KOPF_BR = HI(-2.1, 1.97, 1.45);
+
+window.renderAt = (t) => {
+  const $ = id => document.getElementById(id);
+  let hud = null, black = 0, white = 0, blur = 0, ende = 0, sepia = 0, kalt = 0, dunkel = 0;
+  camOff.set(0, 0, 0); ich.visible = true; bruder.visible = true; ich.userData.head.visible = true; handy2.visible = false; schluessel.visible = true;
+  ich.userData.setMood('normal'); bruder.userData.setMood('normal');
+  flamme.scale.set(1 + Math.sin(t * 23) * .1, 1.8 + Math.sin(t * 17) * .25, 1); kerzenLicht.intensity = 1.1 + Math.sin(t * 19) * .2;
+  const halle = () => { show('halle'); lichtHalle(); hud = ['DAS HAUS', 'TAG 2']; zu(ich, 'halle'); };
+  // Standard: Schlüssel liegt auf dem Testament
+  schluessel.position.set(-3.18, .915, -2.3); schluessel.rotation.set(-Math.PI / 2, 0, .6);
+
+  if (t < Zs(2) - .1) {                                                   // 1 HOOK: von den Fotos in einem Bogen zu seinem Gesicht
+    halle();
+    const dreh = sm(seg(t, W_(1, 2) - .05, W_(1, 2) + .9));
+    figur(ich, 'halle', ICHPOS.x, ICHPOS.z - .05, -Math.PI / 2, t, {extra: {torY: .25 * dreh}, ziel: tt => tt > W_(1, 2) + .05 ? HI(0, 2.0, 7.4) : HI(-3.45, 2.05, .22), anteil: 1});
+    ich.userData.setMood(t > W_(1, 2) + .2 ? 'worried' : 'sad'); blinzeln(ich, t, 1);
+    bruder.visible = false;
+    const D = 2.1, m = sm(seg(t, 0, D)), kopf = HI(-2.1, 1.97, .25);
+    const pos = bez(HI(-2.72, 2.16, .3), HI(-2.95, 2.1, .9), HI(-2.75, 2.04, 1.55), HI(-2.32, 1.98, 1.6), m);
+    const d0 = HI(-3.42, 2.16, .32).sub(HI(-2.72, 2.16, .3)).normalize(), d1 = kopf.clone().sub(pos).normalize(), r = sm(seg(t, .35, D));
+    cam(pos.clone().add(wackeln(t, .3)), pos.clone().add(d0.clone().lerp(d1, r).normalize()), Math.sin(m * Math.PI) * .03, lerp(42, 42, m), lerp(.7, pos.distanceTo(kopf), r));
+  } else if (t < Zs(8) - .1) {                                            // 2–7 Der Bruder kommt, „Hallo, Bruder“
+    halle();
+    const b = bruderWeg(t), kb = HI(b.x, 1.97, b.z);
+    const dreh = sm(seg(t, Zs(2) - .3, Zs(2) + 1.4));
+    // er dreht sich zur Tür / zum Bruder
+    figur(ich, 'halle', ICHPOS.x, ICHPOS.z, -Math.PI / 2 * (1 - dreh), t, {ziel: () => kb, anteil: .9, atem: .7});
+    ich.userData.setMood(t > Zs(6) - .1 ? 'sad' : t > Zs(5) - .1 ? 'shock' : 'worried'); blinzeln(ich, t, 1);
+    const sprichtB = redet(5, t, 4);
+    const telefon = t > Zs(6) - .1 && t < W_(6, 4) - .1;
+    figur(bruder, null, b.x, b.z, b.rot, t, {weg: b.weg, gang: b.gang, ziel: () => KOPF_ICH, anteil: .9, ph: 4});
+    bruder.userData.setMood(sprichtB ? 'talk' : 'sad'); blinzeln(bruder, t, 4);
+    if (telefon) { const hp = HI(-2.25, 1.6, 1.0), k = sm(seg(t, Zs(6) - .1, Zs(6) + .5)); bruder.updateMatrixWorld(true);
+      const ruhe = kopfPunkt(bruder, .4, -1.6, .15); armIK(bruder, 'R', lerpV(ruhe, hp, k), V(-.6, -1, .3)); bruder.updateMatrixWorld(true);
+      handy2.visible = true; bruder.userData.handR.getWorldPosition(handy2.position); handy2.position.sub(hIn.position).add(V(.03, .05, -.04));
+      handy2.quaternion.setFromUnitVectors(V(0, 1, 0), KOPF_ICH.clone().sub(handy2.getWorldPosition(V())).normalize()); }
+    if (t < Zs(3) - .1) {                                                 // 2 Ein Mann steht in der Tür (über seine Schulter)
+      const k = sm(seg(t, Zs(2) - .1, Zs(3))); cam(lerpV(HI(-2.62, 2.35, -.55), HI(-2.55, 2.3, -.3), k), HI(-.3, 1.85, 6.6), 0, 40, 6);
+    } else if (t < Zs(4) - .1) {                                          // 3 Dein Gesicht. Deine Augen.
+      const nah = sm(seg(t, W_(3, 2) - .15, W_(3, 2) + .4)); const vor = V(Math.sin(b.rot), 0, Math.cos(b.rot));
+      cam(HI(b.x, 1.97, b.z).add(vor.clone().multiplyScalar(lerp(1.45, .95, nah))).add(V(.05, 0, 0)), kb.clone().add(V(0, -.02, 0)), 0, lerp(40, 34, nah));
+    } else if (t < Zs(5) - .1) {                                          // 4 Er sieht dich lange an (Profil)
+      const k = sm(seg(t, Zs(4) - .1, Zs(5))); cam(lerpV(HI(2.3, 1.97, .9), HI(2.0, 1.97, .88), k), HI(-2.1, 1.92, .88), 0, 50, 4.2);
+    } else if (t < Zs(6) - .1) {                                          // 5 „Hallo, Bruder.“ (über seine Schulter)
+      const k = sm(seg(t, Zs(5) - .1, Zs(6))); cam(lerpV(HI(-2.62, 2.3, -.5), HI(-2.55, 2.26, -.32), k), KOPF_BR, 0, 36);
+    } else if (t < W_(6, 4) - .1) {                                       // 6a Das Handy des Bruders
+      cam(lerpV(HI(-1.85, 1.92, .55), HI(-1.9, 1.85, .62), sm(seg(t, Zs(6) - .1, W_(6, 4)))), handy2.getWorldPosition(V()), 0, 38);
+    } else if (t < Zs(7) - .1) {                                          // 6b … es war seine: sein Gesicht
+      const k = sm(seg(t, W_(6, 4) - .1, Zs(7))); cam(lerpV(HI(-1.98, 1.97, 1.3), HI(-2.0, 1.97, 1.15), k), HI(-2.1, 1.95, .3), 0, 40);
+    } else {                                                              // 7 Ihr seid Zwillinge (Profil, symmetrisch)
+      const k = sm(seg(t, Zs(7) - .1, Zs(8))); cam(lerpV(HI(2.3, 1.97, .875), HI(1.85, 1.97, .875), k), HI(-2.1, 1.95, .875), 0, 50, 4.1);
+    }
+  } else if (t < Zs(9) - .1) {                                            // 8 Rückblende: Vater zwischen zwei Bettchen
+    show('kinderzimmer'); lichtKZ(); sepia = 1;
+    figur(vater, null, 0, -.55, Math.PI, t, {extra: {torX: .12, shLx: -.1, shRx: -.1}, ziel: tt => tt < W_(8, 6) - .2 ? KZ(-1.15, .8, -1.6) : KZ(-1.1, .8, -1.55), anteil: .9, ph: 6});
+    vater.userData.setMood(t > W_(8, 6) ? 'smile' : 'normal'); blinzeln(vater, t, 6);
+    const k = sm(seg(t, Zs(8) - .1, Zs(9)));
+    cam(lerpV(KZ(.4, .9, 2.6), KZ(.2, 1.1, 1.6), k), lerpV(KZ(0, 1.4, -1.2), KZ(-.3, 1.3, -1.3), k), 0, 50);
+    blur = 6 * (1 - clamp((t - Zs(8) + .1) / .35)); white = .4 * (1 - clamp((t - Zs(8) + .1) / .3));
+  } else if (t < Zs(10) - .1) {                                           // 9 Du warst als Baby krank
+    show('kinderzimmer'); lichtKZ(); sepia = 1;
+    figur(vater, null, 0, -.55, Math.PI, t, {ziel: () => KZ(-1.15, .8, -1.6), anteil: .9, ph: 6});
+    const k = sm(seg(t, Zs(9) - .1, Zs(10)));
+    const bk = baby2.userData.head.getWorldPosition(V()); cam(lerpV(bk.clone().add(V(.25, .75, .55)), bk.clone().add(V(.18, .5, .38)), k), bk, 0, 42, .65);
+  } else if (t < Zs(11) - .02) {                                          // 10 … erzählte allen, du wärst gestorben (Friedhof)
+    show('friedhof'); lichtFH(FH(0, 0, 1)); sepia = 1; regenUpdate(t);
+    for (const [i, q] of trauernde.entries()) { figur(q.p, null, q.x, q.z, Math.PI, t, {extra: {headX: .3, torX: .06}, ph: i + 2, atem: .3}); q.p.userData.setMood(i ? 'sad' : 'normal'); }
+    trauernde[0].p.updateMatrixWorld(true); armIK(trauernde[0].p, 'R', FH(-.5 + .3, 1.55, 1.9 - .2), V(.6, -1, .3)); trauernde[0].p.updateMatrixWorld(true);
+    trauernde[0].p.userData.handR.getWorldPosition(schirm.position); schirm.position.sub(fh.position).add(V(0, -.35, 0));
+    const k = sm(seg(t, Zs(10) - .1, Zs(11)));
+    cam(lerpV(FH(.8, 1.05, 1.62), FH(.62, .98, 1.38), k), FH(0, .58, 0), 0, 46);
+  } else if (t < Zs(12) - .05) {                                          // 11 … und brachte dich in den Raum: die Tür fällt zu
+    show('gang'); lichtGang(); sepia = 1;
+    const t11 = Zs(11) - .02, raus = sm(seg(t, t11, t11 + 1.0)), zu_ = sm(seg(t, W_(11, 4) - .35, W_(11, 5) + .05));
+    korb.position.set(.3, 0, -2.2);
+    figur(vater2, null, lerp(0, .3, raus), lerp(-1.4, .9, raus), raus < .9 ? 0 : Math.PI, t, {weg: raus * 2.3, gang: raus < 1 ? 1 : 0, ziel: () => GA(.3, .5, -2.2), anteil: .6, ph: 6});
+    vater2.visible = true; bruder2.visible = false;
+    gTuer.rotation.y = -1.6 * (1 - zu_);
+    const k = sm(seg(t, t11, Zs(12)));
+    cam(lerpV(GA(1.0, 1.75, 4.2), GA(.8, 1.7, 3.7), k), GA(0, 1.3, -.5), 0, 48);
+    black = clamp((t - W_(11, 5) - .08) / .06) * (1 - clamp((t - Zs(12) + .1) / .2));
+  } else if (t < Zs(13) - .1) {                                           // 12 25 Jahre wusste dein Bruder nichts: Fotos an der rechten Wand
+    halle();
+    figur(ich, 'halle', ICHPOS.x, ICHPOS.z, 0, t, {ziel: () => KOPF_BR, anteil: .9}); figur(bruder, null, BRPOS.x, BRPOS.z, Math.PI, t, {ziel: () => KOPF_ICH, anteil: .9, ph: 4});
+    const zc = fahrt(t, [[Zs(12) - .05, 3.4], [Zs(13), .9]]);
+    cam(HI(1.9, 2.15, zc).add(wackeln(t, .3)), HI(3.5, 2.2, zc - .25), 0, 46);
+    blur = 6 * (1 - clamp((t - Zs(12) + .05) / .3));
+  } else if (t < Zs(14) - .02) {                                          // 13 Bis euer Vater letzte Woche starb: Porträt mit Trauerband
+    halle();
+    figur(ich, 'halle', ICHPOS.x, ICHPOS.z, 0, t, {ziel: () => KOPF_BR}); figur(bruder, null, BRPOS.x, BRPOS.z, Math.PI, t, {ziel: () => KOPF_ICH, ph: 4});
+    const k = sm(seg(t, Zs(13) - .1, Zs(14)));
+    cam(lerpV(HI(-2.2, 1.3, -2.75), HI(-2.5, 1.24, -2.88), k), HI(-3.28, 1.17, -2.98), 0, 40);
+  } else if (t < Zs(15) - .1) {                                           // 14 … und im Testament ein Schlüssel lag
+    halle();
+    figur(ich, 'halle', ICHPOS.x, ICHPOS.z, 0, t, {ziel: () => KOPF_BR}); figur(bruder, null, BRPOS.x, BRPOS.z, Math.PI, t, {ziel: () => KOPF_ICH, ph: 4});
+    const k = sm(seg(t, Zs(14) - .02, Zs(15)));
+    cam(lerpV(HI(-2.72, 1.62, -1.95), HI(-2.85, 1.42, -2.08), k), HI(-3.19, .91, -2.3), 0, 40, .75);
+  } else if (t < Zs(21) - .1 && !(t > Zs(20) - .1)) {                     // 15–19 Das Gespräch, der Schlüssel
+    halle();
+    const S17 = Zs(17) - .1, S18 = Zs(18) - .1;
+    const sprichtB = redet(15, t, 0, 7) || redet(16, t) || redet(18, t) || redet(19, t);
+    // Schlüssel: Bruder hält ihn (linke Hand), legt ihn in seine rechte Hand
+    const leg = sm(seg(t, W_(17, 1) - .1, W_(17, 5) + .1)), hand = t > S17 - .4;
+    figur(ich, 'halle', ICHPOS.x, ICHPOS.z, 0, t, {ziel: () => t > S17 && t < S18 ? HI(-1.75, 1.4, .87) : KOPF_BR, anteil: .9});
+    ich.userData.setMood(t > Zs(19) - .1 ? 'worried' : 'sad'); blinzeln(ich, t, 1);
+    ich.updateMatrixWorld(true);
+    const ichHand = HI(-1.72, 1.36, .82);
+    if (hand) { const ruhe = kopfPunkt(ich, .4, -1.6, .1); armIK(ich, 'R', lerpV(ruhe, ichHand, sm(seg(t, S17 - .4, S17 + .5))), V(.6, -1, -.2)); }
+    figur(bruder, null, BRPOS.x, BRPOS.z, Math.PI, t, {ziel: () => t > S17 && t < S18 ? HI(-1.75, 1.4, .87) : KOPF_ICH, anteil: .9, ph: 4,
+      extra: t > S18 && t < Zs(19) - .2 ? {shLz: -.35 * sm(seg(t, W_(18, 4) - .2, W_(18, 4) + .4)), elL: -.6 * sm(seg(t, W_(18, 4) - .2, W_(18, 4) + .4))} : {}});
+    bruder.userData.setMood(sprichtB ? 'talk' : t > Ze(19) ? 'smile' : 'sad'); blinzeln(bruder, t, 4);
+    bruder.updateMatrixWorld(true);
+    const bHalt = HI(-1.75, 1.5, 1.1), bLeg = ichHand.clone().add(V(0, .1, .05));
+    const bZiel = t < S17 - .2 ? bHalt : t < S18 ? lerpV(bHalt, bLeg, leg) : lerpV(bLeg, kopfPunkt(bruder, -.4, -1.6, .1), sm(seg(t, S18 - .3, S18 + .5)));
+    armIK(bruder, 'L', bZiel, V(.6, -1, .3)); bruder.updateMatrixWorld(true);
+    ich.updateMatrixWorld(true);
+    const bh = bruder.userData.handL.getWorldPosition(V()), ih = ich.userData.handR.getWorldPosition(V());
+    const kp = leg < .98 ? bh.add(V(0, -.07, -.03)) : ih.add(V(0, .06, 0));
+    schluessel.position.copy(kp).sub(hIn.position); schluessel.rotation.set(-Math.PI / 2 + .3, 0, 1.6);
+    if (t < Zs(16) - .1) { const k = sm(seg(t, Zs(15) - .1, Zs(16))); cam(lerpV(HI(-2.4, 1.98, .62), HI(-2.36, 1.98, .7), k), KOPF_BR, 0, 44); }
+    else if (t < S17) { const k = sm(seg(t, Zs(16) - .1, Zs(17))); cam(lerpV(HI(-1.8, 1.98, 1.15), HI(-1.84, 1.98, 1.05), k), KOPF_ICH, 0, 42); }
+    else if (t < S18) { const k = sm(seg(t, S17, S18)); cam(lerpV(HI(-.95, 1.55, .95), HI(-1.08, 1.5, .9), k), HI(-1.75, 1.42, .88), 0, 40, .75); }
+    else if (t < Zs(19) - .1) { const k = sm(seg(t, S18, Zs(19))); cam(lerpV(HI(2.2, 1.9, .875), HI(1.9, 1.92, .875), k), HI(-2.1, 1.88, .875), 0, 50, 4.1); }
+    else { const k = sm(seg(t, Zs(19) - .1, Zs(20))); cam(lerpV(HI(-2.42, 1.98, .6), HI(-2.38, 1.98, .7), k), KOPF_BR, 0, 40); }
+  } else if (t < Zs(21) - .1) {                                           // 20 … und ich gehe in den Raum (kalt, Vorstellung)
+    show('gang'); lichtGang(); kalt = 1;
+    const t20 = Zs(20) - .1, u = t - t20;
+    korb.position.set(99, 0, 0); vater2.visible = false; bruder2.visible = true;
+    figur(bruder2, null, 0, 2.6 - u * 1.15, Math.PI, t, {weg: u * 1.15, gang: 1, ziel: () => GA(0, 1.6, -3), anteil: .5, ph: 4});
+    gTuer.rotation.y = -1.6 + 1.6 * sm(seg(t, Ze(20) - .2, Ze(20) + .5)) * .3;
+    cam(GA(.45, 2.05, 4.6 - u * .3), GA(0, 1.4, -1), 0, 46);
+  } else if (t < Zs(22) - .1) {                                           // 21 Du siehst auf den Schlüssel (sein Blick)
+    halle(); ich.userData.head.visible = false;
+    figur(ich, 'halle', ICHPOS.x, ICHPOS.z, 0, t, {ziel: () => HI(-1.75, 1.4, .85), anteil: .9});
+    ich.updateMatrixWorld(true); armIK(ich, 'R', HI(-1.78, 1.45, .75), V(.6, -1, -.2)); ich.updateMatrixWorld(true);
+    const ih = ich.userData.handR.getWorldPosition(V()); schluessel.position.copy(ih).sub(hIn.position).add(V(0, .06, 0)); schluessel.rotation.set(-Math.PI / 2 + .3, 0, 1.6 + (t - Zs(21)) * .05);
+    figur(bruder, null, BRPOS.x, BRPOS.z, Math.PI, t, {ziel: () => KOPF_ICH, ph: 4}); bruder.userData.setMood('sad');
+    const k = sm(seg(t, Zs(21) - .1, Zs(22)));
+    cam(lerpV(HI(-2.05, 2.12, .5), HI(-2.0, 2.0, .55), k), ih, 0, lerp(44, 38, k), .6);
+  } else if (t < Zs(23) - .1) {                                           // 22 Auf die Fotos
+    halle(); ich.userData.head.visible = false;
+    figur(ich, 'halle', ICHPOS.x, ICHPOS.z, 0, t, {}); figur(bruder, null, BRPOS.x, BRPOS.z, Math.PI, t, {ziel: () => KOPF_ICH, ph: 4});
+    schluessel.visible = false;
+    const k = sm(seg(t, Zs(22) - .1, Zs(23)));
+    cam(lerpV(HI(-2.25, 2.05, .85), HI(-2.2, 2.05, .6), k), HI(-3.46, 2.1, fahrt(t, [[Zs(22) + .3, 1.75], [Zs(23) - .2, .2]])), 0, 50);
+  } else if (t < Ze(23) + .15) {                                          // 23 Auf deinen Bruder (er sieht dich an)
+    halle(); ich.userData.head.visible = false; schluessel.visible = false;
+    figur(ich, 'halle', ICHPOS.x, ICHPOS.z, 0, t, {});
+    figur(bruder, null, BRPOS.x, BRPOS.z, Math.PI, t, {ziel: () => HI(-2.1, 1.97, .5), anteil: 1, ph: 4}); bruder.userData.setMood('sad'); blinzeln(bruder, t, 4);
+    const k = sm(seg(t, Zs(23) - .1, Ze(23) + .2));
+    cam(lerpV(HI(-2.1, 1.97, .45), HI(-2.1, 1.97, .58), k), KOPF_BR, 0, 40);
+  } else {                                                                // Ende: Profil der Zwillinge, Frage
+    halle(); schluessel.visible = true;
+    figur(ich, 'halle', ICHPOS.x, ICHPOS.z, 0, t, {ziel: () => KOPF_BR, anteil: .9, atem: .7});
+    ich.updateMatrixWorld(true); armIK(ich, 'R', HI(-1.78, 1.45, .75), V(.6, -1, -.2)); ich.updateMatrixWorld(true);
+    schluessel.position.copy(ich.userData.handR.getWorldPosition(V())).sub(hIn.position).add(V(0, .06, 0)); schluessel.rotation.set(-Math.PI / 2 + .3, 0, 1.6);
+    figur(bruder, null, BRPOS.x, BRPOS.z, Math.PI, t, {ziel: () => KOPF_ICH, anteil: .9, ph: 4}); bruder.userData.setMood('sad'); ich.userData.setMood('worried');
+    blinzeln(ich, t, 1); blinzeln(bruder, t, 4);
+    const k = sm(seg(t, Ze(23) + .15, Ze(23) + 5));
+    cam(lerpV(HI(2.4, 1.97, .875), HI(1.8, 1.97, .875), k), HI(-2.1, 1.92, .875), 0, 50, 4.1);
+    dunkel = .62 * clamp((t - Ze(23) - .6) / .8); ende = clamp((t - Ze(23) - .9) / .5); hud = null;
+  }
+
+  if (window.__dbg) { const d = window.__dbg; camera.position.set(...d[0]); camera.up.set(0, 1, 0); camera.lookAt(...d[1]); camera.fov = d[2] || 55; camera.updateProjectionMatrix(); focusDist = 3; }
+  bokeh.uniforms['focus'].value = focusDist;
+  composer.render();
+  { const gc = $('grain').getContext('2d'), id = gc.createImageData(360, 640); let r = Math.floor(t * 30) * 7919 + 1;
+    for (let i = 0; i < id.data.length; i += 4) { r = (r * 16807) % 2147483647; const v = r & 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255; }
+    gc.putImageData(id, 0, 0); }
+  // ---- Overlays
+  $('title').style.opacity = clamp(1 - (t - Ze(1) - .1) / .35) * clamp(t / .25);
+  $('hud').className = ''; $('hud').style.opacity = hud && !black ? 1 : 0;
+  if (hud) { $('hk').textContent = hud[0]; $('hv').textContent = hud[1]; }
+  let s = '', o = 0;
+  for (let i = 0; i < ZEITEN.length; i++) {
+    const z = ZEITEN[i], next = ZEITEN[i + 1];
+    const a = z.start - .08, b = next ? Math.min(z.ende + .35, next.start - .08) : z.ende + .4;
+    if (t >= a && t < b) { s = z.text; o = fade(t, a, b, .12); }
+  }
+  $('sub').textContent = s; $('sub').style.opacity = o * (1 - ende);
+  $('ende').style.opacity = ende;
+  $('black').style.opacity = Math.max(black, dunkel); $('white').style.opacity = white;
+  const f = []; if (sepia) f.push('sepia(.62) saturate(.75) contrast(1.06) brightness(.94)'); if (kalt) f.push('saturate(.35) brightness(.85) contrast(1.1) hue-rotate(10deg)'); if (blur > .05) f.push(`blur(${blur.toFixed(2)}px)`);
+  $('c').style.filter = f.length ? f.join(' ') : 'none';
+};
+fotosRendern();
+window.ready = true;
+</script>
+</body></html>

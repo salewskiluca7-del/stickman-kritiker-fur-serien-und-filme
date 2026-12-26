@@ -1,0 +1,6 @@
+<!DOCTYPE html><html><body style="margin:0;background:#556"><canvas id="c" width="1920" height="768"></canvas><script type="module">
+import { figur, CW, CH } from './figur.js';
+const c=document.getElementById('c').getContext('2d');
+const L=[['arisu',{look:[.3,0],mund:{smile:.3}}],['patient',{strubbel:true,augen:'zu'}],['joker',{mund:{art:'grinsen'},gluehen:1,armV:[1.6,-1.2]}],['joker',{flip:true,mund:{smile:.6}}]];
+L.forEach(([typ,o],i)=>{const cv=document.createElement('canvas');cv.width=CW;cv.height=CH;figur(cv.getContext('2d'),{typ,t:1,armV:[.3,-.2],armH:[.3,-.2],...o});c.drawImage(cv,i*480,0,480,768);});
+window.ok=1;</script></body></html>

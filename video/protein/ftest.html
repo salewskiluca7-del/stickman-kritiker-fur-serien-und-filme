@@ -1,0 +1,8 @@
+<html><body style="margin:0;background:#888"><canvas id=c width=1600 height=900></canvas><script type="module">
+import { figur, CW, CH } from './figur.js';
+await document.fonts.load('900 30px Inter');
+const c = document.getElementById('c').getContext('2d');
+const cfg = [{muskel:0, armV:[1.9,1.4], handV:'faust', armH:[-1.9,-1.4], handH:'faust', mund:{smile:-.4}, brauen:.5},{muskel:.5, armV:[1.9,1.4], handV:'faust', armH:[-1.9,-1.4], handH:'faust'},{muskel:1, armV:[1.9,1.4], handV:'faust', armH:[-1.9,-1.4], handH:'faust', mund:{art:'grinsen'}},{muskel:1, armV:[.25,-.1], armH:[-.2,.1]}];
+cfg.forEach((o,i)=>{ const k=document.createElement('canvas'); k.width=CW; k.height=CH; figur(k.getContext('2d'), {typ:'sportler', t:1, haar:'#2a1a12', ...o}); c.drawImage(k, i*400, 0, 400, 400*CH/CW); });
+window.ok=1;
+</script></body></html>

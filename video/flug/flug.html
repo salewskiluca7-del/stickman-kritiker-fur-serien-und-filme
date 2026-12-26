@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  html,body{margin:0;width:720px;height:1280px;overflow:hidden;background:#000}
+  #c{position:absolute;inset:0}
+  .ov{position:absolute;inset:0;pointer-events:none}
+  #vig{background:radial-gradient(ellipse at 50% 46%,rgba(0,0,0,0) 52%,rgba(0,0,0,.55) 100%)}
+  #puls{background:radial-gradient(ellipse at 50% 46%,rgba(120,0,0,0) 40%,rgba(110,0,0,.75) 100%);opacity:0}
+  #white{background:#fff;opacity:0}
+  #black{background:#000;opacity:0}
+  #rot{background:rgba(255,30,20,.0)}
+  #hud{position:absolute;left:28px;top:150px;opacity:0;font-family:Inter,sans-serif;color:#fff}
+  .box{background:rgba(10,14,22,.62);border:2px solid rgba(255,255,255,.18);border-radius:14px;padding:8px 14px 9px;margin-bottom:8px;backdrop-filter:blur(2px);min-width:150px}
+  .box .k{font:700 13px Inter;letter-spacing:2.5px;color:#9fb3c8}
+  .box .v{font:900 34px/1.05 Inter;letter-spacing:.5px}
+  .box .v small{font:800 15px Inter;color:#9fb3c8;margin-left:4px}
+  #spd.warn .v{color:#ff6a4d}
+  #step{position:absolute;top:150px;right:26px;opacity:0;display:flex;align-items:stretch;border-radius:14px;overflow:hidden;box-shadow:0 6px 22px rgba(0,0,0,.45);max-width:470px}
+  #step .n{background:#ff7a1a;color:#111;font:900 20px Inter;padding:10px 13px;display:flex;align-items:center;letter-spacing:1px}
+  #step .t{background:rgba(12,16,24,.85);color:#fff;font:800 20px/1.2 Inter;padding:10px 14px;text-transform:uppercase}
+  #sub{position:absolute;top:790px;left:20px;right:20px;text-align:center;font:900 64px/1 Inter;color:#fff;text-transform:uppercase;
+       -webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 4px 0 #000,0 6px 18px rgba(0,0,0,.7)}
+  #sub b{color:#ffcc1a}
+  #ring{position:absolute;left:50%;top:560px;width:240px;height:240px;margin-left:-120px;border-radius:50%;border:6px solid rgba(255,255,255,.9);
+        box-shadow:0 0 30px rgba(140,220,255,.6), inset 0 0 30px rgba(140,220,255,.35);opacity:0;display:flex;align-items:center;justify-content:center;
+        font:900 30px Inter;color:#fff;letter-spacing:2px;text-shadow:0 2px 8px #000}
+  #count{position:absolute;left:0;right:0;top:470px;text-align:center;font:900 190px Inter;color:#fff;-webkit-text-stroke:5px #000;paint-order:stroke fill;opacity:0}
+  .tag{position:absolute;opacity:0;font:900 30px Inter;color:#fff;background:rgba(12,16,24,.82);border-radius:12px;padding:8px 16px;white-space:nowrap;transform:translate(-50%,-50%)}
+  .tag.ok{border:3px solid #3ddc84}.tag.no{border:3px solid #ff4d4d}.tag.ok i{color:#3ddc84}.tag.no i{color:#ff4d4d}
+  .tag i{font-style:normal;margin-right:6px}
+  #ende{position:absolute;top:520px;left:30px;right:30px;text-align:center;font:900 64px/1.1 Inter;color:#fff;-webkit-text-stroke:3px #000;paint-order:stroke fill;opacity:0;text-transform:uppercase}
+  #ende b{color:#ffcc1a}
+</style></head>
+<body>
+<canvas id="c" width="720" height="1280"></canvas>
+<div class="ov" id="rot"></div>
+<div class="ov" id="puls"></div>
+<div class="ov" id="vig"></div>
+<canvas class="ov" id="grain" width="360" height="640" style="width:720px;height:1280px;opacity:.06;mix-blend-mode:overlay"></canvas>
+<div id="hud"><div class="box" id="alt"><div class="k">ALTITUDE</div><div class="v"><span id="altv">0</span><small>FT</small></div></div>
+  <div class="box" id="spd"><div class="k">SPEED</div><div class="v"><span id="spdv">0</span><small>MPH</small></div></div></div>
+<div id="step"><div class="n" id="stepn">STEP 1</div><div class="t" id="stept"></div></div>
+<div id="ring">IN</div>
+<div id="count"></div>
+<div class="tag" id="tag1"></div><div class="tag" id="tag2"></div><div class="tag" id="tag3"></div><div class="tag" id="tag4"></div>
+<div id="sub"></div>
+<div id="ende">Would you have <b>jumped?</b></div>
+<div class="ov" id="white"></div>
+<div class="ov" id="black"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module" src="flug.js"></script>
+</body></html>

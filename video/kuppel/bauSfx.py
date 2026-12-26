@@ -1,0 +1,19 @@
+s=open('../laufrad/sfx.py').read().replace('[-1][2] + 1.6;','[-1][2] + 2.4;',1); i=s.index('marimba(0, K(2)'); j=s.index('# ---------------- Mischung')
+neu=r'''def st(i, db=-9, v=.05): stempel(W(i) - v, db)
+def zischel(t0, db=-20, d=.6): n = int(d * SR); add(hp(noise(d), 4500) * env(n, .08, .3) * (1 + .7 * tone(23, d)), t0, db)
+def sang(t0, noten, db=-19, st=.34):   # weiche Singstimme als Melodie ("ah"), eigene Tonfolge
+    for k, m in enumerate(noten):
+        d = st * 1.25; n = int(d * SR); q = np.arange(n) / SR; f = hz(m) * (1 + .012 * np.sin(2 * np.pi * 5.6 * q)); x = saw(f, d); add((bp(x, 600, 1100) + .5 * bp(x, 1100, 1700) + .25 * lp(x, 600)) * env(n, .06, .14), t0 + k * st, db)
+MEL = [69, 72, 76, 74, 72, 69, 71, 67, 69]
+def laser(t0, d=.5, db=-15): n = int(d * SR); add((bp(noise(d), 900, 3200) + .4 * saw(110, d)) * (1 + .8 * tone(37, d)) * env(n, .01, d * .4), t0, db)
+def amboss(t0, db=-15): klirr(t0, db); thud(t0, db + 3)
+drohn(0, K(3), -14, 45); spann(.05, K(3), -14, 38, 120); marimba(K(3), K(5), 112, -14, G1); marimba(K(5), K(8), 104, -14, G2); drohn(K(8), K(10), -14, 45); marimba(K(10), K(12), 92, -14, G2); marimba(K(12), W(15) - .1, 120, -14, G1); marimba(K(16), K(20), 116, -14, G2); spann(K(20), K(22), -14, 38, 116); pad([48, 55, 60, 64], K(22), W(23), -15, 1300, .3)
+spann(W(23), K(26), -13, 38, 132); marimba(W(27) + .5, K(28), 124, -14, G1); marimba(K(28), K(32), 112, -14, G2); marimba(K(32), K(36), 132, -13, G1); marimba(K(36), K(41), 124, -14, G2); spann(K(41), W(42) - .1, -12, 38, 150); zart(W(42), K(45), -13, [[60, 64, 67, 72], [57, 60, 64, 69], [53, 57, 60, 65], [55, 59, 62, 67]], .24); marimba(K(45), K(47), 92, -15, G2); marimba(K(47), K(49), 128, -14, G1); marimba(K(49), END - .4, 112, -14, G2)
+whoosh(.05, .35, -15); st(1, -7); boom(W(1), -10, 1.4); schnitt(2); [pop(K(2) + .05 + .15 * k, -16) for k in range(3)]; st(2, -10); schnitt(3); schritte(K(3), K(3) + .8, -20); st(4, -12); pling(W(4), 1318, -21); schnitt(5); glocke(K(5) + .25, -21); st(6, -8); schnitt(7); hammer(K(7) + .2, -19); hammer(K(7) + .55, -19); st(7, -9)
+schnitt(8); whoosh(K(8) + .1, .9, -18); st(9, -9); schnitt(10); regen(K(10), K(12), -21); pop(W(11) - .05, -13); schnitt(12); [hammer(K(12) + .15 + .24 * k, -17) for k in range(11)]; st(13, -10); schnitt(14); st(15, -7); boom(W(15), -7, 1.6); [klirr(W(15) + .1 + .13 * k, -17) for k in range(6)]; schnitt(16); st(17, -9); menge(K(16), K(18), -22)
+schnitt(18); pop(K(18) + .5, -14); st(19, -8); pling(W(19), 1046, -15); schnitt(20); st(21, -8); schnitt(22); zischel(W(23) - .5, -22, .4); thud(W(23), -10); st(23, -10); wabbel(W(23) + .1, -19); pop(W(23) + .95, -14); schnitt(24); [wabbel(K(24) + .02 + .38 * k, -18) for k in range(3)]; st(25, -9)
+schnitt(26); whoosh(W(27) - .35, .3, -13); st(27, -5); boom(W(27), -9, 1.0); klirr(W(27) + .02, -11); [klick(W(27) + .1 + .07 * k, -18) for k in range(5)]; pling(W(27) + 1.12, 1318, -12); funkel(W(27) + 1.15, -16); schnitt(28); pop(K(28) + .2, -12); menge(K(28), K(30), -19); schnitt(30); st(31, -9)
+schnitt(32); bimmel(K(32) + .25, -21, 4); st(33, -9); schnitt(34); [thud(K(34) + .1 + .13 * k, -17) for k in range(6)]; st(35, -9); schnitt(36); [klick(K(36) + .05 + .09 * k, -17) for k in range(27)]; st(37, -9); st(38, -10); pling(W(38), 1174, -16); schnitt(39); muh(K(39) + .5, -15); quietsch(K(39), K(41), -24); st(40, -9); muh(W(40) + .4, -16)
+schnitt(41); st(41, -11); riser(K(41), W(42) - K(41), -20); st(42, -7); glocke(W(42), -12); glocke(W(42) + .5, -14); funkel(W(42), -16); schnitt(43); glocke(K(43) + .2, -19); klick(K(43) + 1.2, -14); st(44, -9); pling(W(44), 1318, -15); schnitt(45); st(46, -10); schnitt(47); pop(K(47) + .15, -18); pop(W(48) + .1, -12); menge(K(47), K(49), -22); schnitt(49); wabbel(K(49) + .2, -18); pop(W(50) + .7, -10); pling(W(50) + .85, 784, -14); klirr(W(50) + 1.2, -20)
+'''
+open('sfx.py','w').write(s[:i]+neu+s[j:])

@@ -1,0 +1,7 @@
+<body style="margin:0;background:#8ec8f0"><canvas id=c width=1980 height=1260></canvas><script type=module>
+import {stick,CW,CH} from './stick.js'; import {F} from './leute.js';
+const x=document.getElementById('c').getContext('2d'); const L=[
+['buerger',{m:'stolz',armH:[70,120,1]}],['fischer',{m:'lach',armV:[190,-60],armH:[90,130]}],['oma',{m:'boese',armV:[200,-20]}],['bauer',{m:'boese',rot:.8,inV:'forke',armV:[90,100]}],['feuer',{m:'entschl',lauf:1,geh:1}],['jung',{m:'traurig',dreck:1,look:[0,.8]}],
+['rat1',{m:'skept',rede:1}],['rat2',{m:'schock',schweiss:1,armV:[60,-200],armH:[-60,-200]}],['frau',{m:'angst',geh:2,armV:[60,-200],armH:[-60,-200]}],['kind',{m:'froh',armV:[90,-190]}],['buerger',{schaerpe:1,m:'entschl',armV:[70,-210],inH:'plan',hut:null}],['alt',{m:'selig',sitz:1,inV:'blume',armV:[110,20]}]];
+L.forEach(([n,o],i)=>{x.setTransform(.3,0,0,.45*.3/.3*.667,(i%6)*330,Math.floor(i/6)*630);x.setTransform(.3,0,0,.3,(i%6)*330,Math.floor(i/6)*600);stick(x,{...F[n],t:1.23,...o});}); window.ready=true;
+</script>

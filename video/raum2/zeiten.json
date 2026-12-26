@@ -1,0 +1,926 @@
+[
+ {
+  "nr": 1,
+  "text": "Die Stadt ist lauter als im Fernseher.",
+  "stil": "normal",
+  "start": 0.0,
+  "ende": 2.44,
+  "woerter": [
+   {
+    "w": "Die",
+    "s": 0.0,
+    "e": 0.42
+   },
+   {
+    "w": "Stadt",
+    "s": 0.42,
+    "e": 0.66
+   },
+   {
+    "w": "ist",
+    "s": 0.66,
+    "e": 0.92
+   },
+   {
+    "w": "lauter",
+    "s": 0.92,
+    "e": 1.3
+   },
+   {
+    "w": "als",
+    "s": 1.3,
+    "e": 1.48
+   },
+   {
+    "w": "im",
+    "s": 1.48,
+    "e": 1.7
+   },
+   {
+    "w": "Fernseher,",
+    "s": 1.7,
+    "e": 2.44
+   }
+  ]
+ },
+ {
+  "nr": 2,
+  "text": "Autos hupen.",
+  "stil": "normal",
+  "start": 2.7,
+  "ende": 3.64,
+  "woerter": [
+   {
+    "w": "Autos",
+    "s": 2.7,
+    "e": 2.98
+   },
+   {
+    "w": "hupen,",
+    "s": 2.98,
+    "e": 3.64
+   }
+  ]
+ },
+ {
+  "nr": 3,
+  "text": "Menschen drehen sich nach dir um.",
+  "stil": "normal",
+  "start": 3.86,
+  "ende": 5.32,
+  "woerter": [
+   {
+    "w": "Menschen",
+    "s": 3.86,
+    "e": 4.1
+   },
+   {
+    "w": "drehen",
+    "s": 4.1,
+    "e": 4.48
+   },
+   {
+    "w": "sich",
+    "s": 4.48,
+    "e": 4.66
+   },
+   {
+    "w": "nach",
+    "s": 4.66,
+    "e": 4.82
+   },
+   {
+    "w": "dir",
+    "s": 4.82,
+    "e": 5.0
+   },
+   {
+    "w": "um.",
+    "s": 5.0,
+    "e": 5.32
+   }
+  ]
+ },
+ {
+  "nr": 4,
+  "text": "Du hast keinen Namen. Kein Zuhause.",
+  "stil": "normal",
+  "start": 5.6,
+  "ende": 8.12,
+  "woerter": [
+   {
+    "w": "Du",
+    "s": 5.6,
+    "e": 5.72
+   },
+   {
+    "w": "hast",
+    "s": 5.72,
+    "e": 5.96
+   },
+   {
+    "w": "keinen",
+    "s": 5.96,
+    "e": 6.28
+   },
+   {
+    "w": "Namen,",
+    "s": 6.28,
+    "e": 6.9
+   },
+   {
+    "w": "kein",
+    "s": 7.2,
+    "e": 7.34
+   },
+   {
+    "w": "Zuhause,",
+    "s": 7.34,
+    "e": 8.12
+   }
+  ]
+ },
+ {
+  "nr": 5,
+  "text": "Nur dieses Handy … und eine Erinnerung.",
+  "stil": "normal",
+  "start": 8.32,
+  "ende": 11.16,
+  "woerter": [
+   {
+    "w": "nur",
+    "s": 8.32,
+    "e": 8.54
+   },
+   {
+    "w": "dieses",
+    "s": 8.54,
+    "e": 8.86
+   },
+   {
+    "w": "Handy",
+    "s": 8.86,
+    "e": 9.32
+   },
+   {
+    "w": "und",
+    "s": 9.32,
+    "e": 10.1
+   },
+   {
+    "w": "eine",
+    "s": 10.1,
+    "e": 10.34
+   },
+   {
+    "w": "Erinnerung.",
+    "s": 10.34,
+    "e": 11.16
+   }
+  ]
+ },
+ {
+  "nr": 6,
+  "text": "Auf dem Boden jeder Schüssel war ein kleines Zeichen.",
+  "stil": "normal",
+  "start": 11.3,
+  "ende": 14.22,
+  "woerter": [
+   {
+    "w": "Auf",
+    "s": 11.3,
+    "e": 11.48
+   },
+   {
+    "w": "dem",
+    "s": 11.48,
+    "e": 11.68
+   },
+   {
+    "w": "Boden",
+    "s": 11.68,
+    "e": 11.96
+   },
+   {
+    "w": "jeder",
+    "s": 11.96,
+    "e": 12.32
+   },
+   {
+    "w": "Schüssel",
+    "s": 12.32,
+    "e": 12.66
+   },
+   {
+    "w": "war",
+    "s": 12.66,
+    "e": 12.9
+   },
+   {
+    "w": "ein",
+    "s": 12.9,
+    "e": 13.08
+   },
+   {
+    "w": "kleines",
+    "s": 13.08,
+    "e": 13.5
+   },
+   {
+    "w": "Zeichen,",
+    "s": 13.5,
+    "e": 14.22
+   }
+  ]
+ },
+ {
+  "nr": 7,
+  "text": "Ein Stern mit einem Pfeil.",
+  "stil": "normal",
+  "start": 14.42,
+  "ende": 16.08,
+  "woerter": [
+   {
+    "w": "ein",
+    "s": 14.42,
+    "e": 14.68
+   },
+   {
+    "w": "Stern",
+    "s": 14.68,
+    "e": 15.04
+   },
+   {
+    "w": "mit",
+    "s": 15.04,
+    "e": 15.28
+   },
+   {
+    "w": "einem",
+    "s": 15.28,
+    "e": 15.54
+   },
+   {
+    "w": "Pfeil.",
+    "s": 15.54,
+    "e": 16.08
+   }
+  ]
+ },
+ {
+  "nr": 8,
+  "text": "Du hast es neuntausendmal gesehen.",
+  "stil": "normal",
+  "start": 16.36,
+  "ende": 18.34,
+  "woerter": [
+   {
+    "w": "Du",
+    "s": 16.36,
+    "e": 16.52
+   },
+   {
+    "w": "hast",
+    "s": 16.52,
+    "e": 16.72
+   },
+   {
+    "w": "es",
+    "s": 16.72,
+    "e": 17.0
+   },
+   {
+    "w": "neuntausendmal",
+    "s": 17.0,
+    "e": 17.94
+   },
+   {
+    "w": "gesehen",
+    "s": 17.94,
+    "e": 18.36
+   }
+  ]
+ },
+ {
+  "nr": 9,
+  "text": "Und plötzlich siehst du es wieder.",
+  "stil": "normal",
+  "start": 18.36,
+  "ende": 20.76,
+  "woerter": [
+   {
+    "w": "und",
+    "s": 18.36,
+    "e": 19.06
+   },
+   {
+    "w": "plötzlich",
+    "s": 19.06,
+    "e": 19.76
+   },
+   {
+    "w": "siehst",
+    "s": 19.76,
+    "e": 20.08
+   },
+   {
+    "w": "du",
+    "s": 20.08,
+    "e": 20.22
+   },
+   {
+    "w": "es",
+    "s": 20.22,
+    "e": 20.4
+   },
+   {
+    "w": "wieder,",
+    "s": 20.4,
+    "e": 20.76
+   }
+  ]
+ },
+ {
+  "nr": 10,
+  "text": "Auf einem Lieferwagen.",
+  "stil": "normal",
+  "start": 21.04,
+  "ende": 22.2,
+  "woerter": [
+   {
+    "w": "auf",
+    "s": 21.04,
+    "e": 21.28
+   },
+   {
+    "w": "einem",
+    "s": 21.28,
+    "e": 21.52
+   },
+   {
+    "w": "Lieferwagen.",
+    "s": 21.52,
+    "e": 22.2
+   }
+  ]
+ },
+ {
+  "nr": 11,
+  "text": "Du rennst hinterher, bis zu einer kleinen Großküche am Stadtrand.",
+  "stil": "normal",
+  "start": 22.54,
+  "ende": 25.88,
+  "woerter": [
+   {
+    "w": "Du",
+    "s": 22.54,
+    "e": 22.74
+   },
+   {
+    "w": "rennst",
+    "s": 22.74,
+    "e": 23.02
+   },
+   {
+    "w": "hinterher",
+    "s": 23.02,
+    "e": 23.6
+   },
+   {
+    "w": "bis",
+    "s": 23.6,
+    "e": 23.82
+   },
+   {
+    "w": "zu",
+    "s": 23.82,
+    "e": 24.02
+   },
+   {
+    "w": "einer",
+    "s": 24.02,
+    "e": 24.16
+   },
+   {
+    "w": "kleinen",
+    "s": 24.16,
+    "e": 24.6
+   },
+   {
+    "w": "Großküche",
+    "s": 24.6,
+    "e": 25.18
+   },
+   {
+    "w": "am",
+    "s": 25.18,
+    "e": 25.38
+   },
+   {
+    "w": "Stadtrand.",
+    "s": 25.38,
+    "e": 25.88
+   }
+  ]
+ },
+ {
+  "nr": 12,
+  "text": "Die Köchin erstarrt, als sie dich sieht.",
+  "stil": "normal",
+  "start": 26.46,
+  "ende": 28.34,
+  "woerter": [
+   {
+    "w": "Die",
+    "s": 26.46,
+    "e": 26.64
+   },
+   {
+    "w": "Köchin",
+    "s": 26.64,
+    "e": 26.96
+   },
+   {
+    "w": "erstarrt,",
+    "s": 26.96,
+    "e": 27.52
+   },
+   {
+    "w": "als",
+    "s": 27.52,
+    "e": 27.68
+   },
+   {
+    "w": "sie",
+    "s": 27.68,
+    "e": 27.8
+   },
+   {
+    "w": "dich",
+    "s": 27.8,
+    "e": 27.96
+   },
+   {
+    "w": "sieht.",
+    "s": 27.96,
+    "e": 28.36
+   }
+  ]
+ },
+ {
+  "nr": 13,
+  "text": "„Jeden Morgen eine Portion“, flüstert sie.",
+  "stil": "normal",
+  "start": 28.36,
+  "ende": 31.38,
+  "woerter": [
+   {
+    "w": "Jeden",
+    "s": 28.36,
+    "e": 29.22
+   },
+   {
+    "w": "Morgen",
+    "s": 29.22,
+    "e": 29.56
+   },
+   {
+    "w": "eine",
+    "s": 29.56,
+    "e": 29.94
+   },
+   {
+    "w": "Portion",
+    "s": 29.94,
+    "e": 30.54
+   },
+   {
+    "w": "flüstert",
+    "s": 30.54,
+    "e": 31.0
+   },
+   {
+    "w": "sie.",
+    "s": 31.0,
+    "e": 31.38
+   }
+  ]
+ },
+ {
+  "nr": 14,
+  "text": "„Fünfundzwanzig Jahre lang.",
+  "stil": "normal",
+  "start": 31.56,
+  "ende": 33.14,
+  "woerter": [
+   {
+    "w": "25",
+    "s": 31.56,
+    "e": 32.14
+   },
+   {
+    "w": "Jahre",
+    "s": 32.14,
+    "e": 32.76
+   },
+   {
+    "w": "lang.",
+    "s": 32.76,
+    "e": 33.14
+   }
+  ]
+ },
+ {
+  "nr": 15,
+  "text": "Bezahlt hat immer derselbe Mann.“",
+  "stil": "normal",
+  "start": 33.44,
+  "ende": 34.86,
+  "woerter": [
+   {
+    "w": "Bezahlt",
+    "s": 33.44,
+    "e": 33.72
+   },
+   {
+    "w": "hat",
+    "s": 33.72,
+    "e": 33.9
+   },
+   {
+    "w": "immer",
+    "s": 33.9,
+    "e": 34.1
+   },
+   {
+    "w": "derselbe",
+    "s": 34.1,
+    "e": 34.56
+   },
+   {
+    "w": "Mann.",
+    "s": 34.56,
+    "e": 34.86
+   }
+  ]
+ },
+ {
+  "nr": 16,
+  "text": "Sie schreibt dir eine Adresse auf.",
+  "stil": "normal",
+  "start": 35.2,
+  "ende": 36.94,
+  "woerter": [
+   {
+    "w": "Sie",
+    "s": 35.2,
+    "e": 35.38
+   },
+   {
+    "w": "schreibt",
+    "s": 35.38,
+    "e": 35.66
+   },
+   {
+    "w": "dir",
+    "s": 35.66,
+    "e": 35.88
+   },
+   {
+    "w": "eine",
+    "s": 35.88,
+    "e": 36.14
+   },
+   {
+    "w": "Adresse",
+    "s": 36.14,
+    "e": 36.52
+   },
+   {
+    "w": "auf.",
+    "s": 36.52,
+    "e": 36.94
+   }
+  ]
+ },
+ {
+  "nr": 17,
+  "text": "Tag zwei.",
+  "stil": "normal",
+  "start": 37.36,
+  "ende": 37.94,
+  "woerter": [
+   {
+    "w": "Tag",
+    "s": 37.36,
+    "e": 37.48
+   },
+   {
+    "w": "zwei.",
+    "s": 37.48,
+    "e": 37.94
+   }
+  ]
+ },
+ {
+  "nr": 18,
+  "text": "Das Haus ist riesig. Die Tür steht offen.",
+  "stil": "normal",
+  "start": 38.3,
+  "ende": 40.78,
+  "woerter": [
+   {
+    "w": "Das",
+    "s": 38.3,
+    "e": 38.4
+   },
+   {
+    "w": "Haus",
+    "s": 38.4,
+    "e": 38.72
+   },
+   {
+    "w": "ist",
+    "s": 38.72,
+    "e": 39.12
+   },
+   {
+    "w": "riesig.",
+    "s": 39.12,
+    "e": 39.7
+   },
+   {
+    "w": "Die",
+    "s": 39.9,
+    "e": 40.04
+   },
+   {
+    "w": "Tür",
+    "s": 40.04,
+    "e": 40.22
+   },
+   {
+    "w": "steht",
+    "s": 40.22,
+    "e": 40.42
+   },
+   {
+    "w": "offen.",
+    "s": 40.42,
+    "e": 40.78
+   }
+  ]
+ },
+ {
+  "nr": 19,
+  "text": "An den Wänden hängen Fotos.",
+  "stil": "normal",
+  "start": 41.14,
+  "ende": 42.9,
+  "woerter": [
+   {
+    "w": "An",
+    "s": 41.14,
+    "e": 41.28
+   },
+   {
+    "w": "den",
+    "s": 41.28,
+    "e": 41.46
+   },
+   {
+    "w": "Wänden",
+    "s": 41.46,
+    "e": 41.96
+   },
+   {
+    "w": "hängen",
+    "s": 41.96,
+    "e": 42.22
+   },
+   {
+    "w": "Fotos.",
+    "s": 42.22,
+    "e": 42.9
+   }
+  ]
+ },
+ {
+  "nr": 20,
+  "text": "Ein Kind am ersten Schultag.",
+  "stil": "normal",
+  "start": 43.2,
+  "ende": 44.86,
+  "woerter": [
+   {
+    "w": "Ein",
+    "s": 43.2,
+    "e": 43.32
+   },
+   {
+    "w": "Kind",
+    "s": 43.32,
+    "e": 43.6
+   },
+   {
+    "w": "am",
+    "s": 43.6,
+    "e": 43.84
+   },
+   {
+    "w": "ersten",
+    "s": 43.84,
+    "e": 44.24
+   },
+   {
+    "w": "Schultag.",
+    "s": 44.24,
+    "e": 44.86
+   }
+  ]
+ },
+ {
+  "nr": 21,
+  "text": "Ein Jugendlicher beim Abschluss.",
+  "stil": "normal",
+  "start": 45.44,
+  "ende": 46.98,
+  "woerter": [
+   {
+    "w": "Ein",
+    "s": 45.44,
+    "e": 45.56
+   },
+   {
+    "w": "Jugendlicher",
+    "s": 45.56,
+    "e": 46.2
+   },
+   {
+    "w": "beim",
+    "s": 46.2,
+    "e": 46.38
+   },
+   {
+    "w": "Abschluss.",
+    "s": 46.38,
+    "e": 46.98
+   }
+  ]
+ },
+ {
+  "nr": 22,
+  "text": "Eine Hochzeit.",
+  "stil": "normal",
+  "start": 47.46,
+  "ende": 48.3,
+  "woerter": [
+   {
+    "w": "Eine",
+    "s": 47.46,
+    "e": 47.66
+   },
+   {
+    "w": "Hochzeit.",
+    "s": 47.66,
+    "e": 48.3
+   }
+  ]
+ },
+ {
+  "nr": 23,
+  "text": "Und auf jedem Foto …",
+  "stil": "normal",
+  "start": 48.78,
+  "ende": 50.239999999999995,
+  "woerter": [
+   {
+    "w": "Und",
+    "s": 48.78,
+    "e": 48.98
+   },
+   {
+    "w": "auf",
+    "s": 48.98,
+    "e": 49.24
+   },
+   {
+    "w": "jedem",
+    "s": 49.24,
+    "e": 49.5
+   },
+   {
+    "w": "Foto",
+    "s": 49.5,
+    "e": 50.26
+   }
+  ]
+ },
+ {
+  "nr": 24,
+  "text": "bist du.",
+  "stil": "normal",
+  "start": 50.26,
+  "ende": 51.3,
+  "woerter": [
+   {
+    "w": "bist",
+    "s": 50.26,
+    "e": 50.82
+   },
+   {
+    "w": "du.",
+    "s": 50.82,
+    "e": 51.3
+   }
+  ]
+ },
+ {
+  "nr": 25,
+  "text": "Ein Leben, an das du dich nicht erinnerst.",
+  "stil": "normal",
+  "start": 51.52,
+  "ende": 53.8,
+  "woerter": [
+   {
+    "w": "Ein",
+    "s": 51.52,
+    "e": 51.78
+   },
+   {
+    "w": "Leben,",
+    "s": 51.78,
+    "e": 52.14
+   },
+   {
+    "w": "an",
+    "s": 52.16,
+    "e": 52.4
+   },
+   {
+    "w": "das",
+    "s": 52.4,
+    "e": 52.5
+   },
+   {
+    "w": "du",
+    "s": 52.5,
+    "e": 52.72
+   },
+   {
+    "w": "dich",
+    "s": 52.72,
+    "e": 52.94
+   },
+   {
+    "w": "nicht",
+    "s": 52.94,
+    "e": 53.3
+   },
+   {
+    "w": "erinnerst.",
+    "s": 53.3,
+    "e": 53.8
+   }
+  ]
+ },
+ {
+  "nr": 26,
+  "text": "Weil du es nie gelebt hast.",
+  "stil": "normal",
+  "start": 54.6,
+  "ende": 56.0,
+  "woerter": [
+   {
+    "w": "Weil",
+    "s": 54.6,
+    "e": 54.72
+   },
+   {
+    "w": "du",
+    "s": 54.72,
+    "e": 54.88
+   },
+   {
+    "w": "es",
+    "s": 54.88,
+    "e": 55.1
+   },
+   {
+    "w": "nie",
+    "s": 55.1,
+    "e": 55.32
+   },
+   {
+    "w": "gelebt",
+    "s": 55.32,
+    "e": 55.74
+   },
+   {
+    "w": "hast.",
+    "s": 55.74,
+    "e": 56.0
+   }
+  ]
+ }
+]

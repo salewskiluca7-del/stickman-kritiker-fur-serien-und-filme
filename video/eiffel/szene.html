@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}#gl,#ov{position:absolute;left:0;top:0;width:720px;height:1280px}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<canvas id="gl"></canvas><canvas id="ov" width="1080" height="1920"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import * as W from './meer.js';
+import * as PA from './paris.js';
+import { figur, turmModell, CW, CH, OL } from './figur.js';
+
+const PR = window.PR ?? 1.5;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(PR); renderer.setSize(720, 1280, false);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(50, 720 / 1280, .05, 900);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ss = x => { x = cl(x); return x * x * (3 - 2 * x); };
+const sm = x => { x = cl(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const blink = (t, o = 0) => { const p = (t + o) % 3.4; return p < .14 ? Math.sin(p / .14 * Math.PI) : 0; };
+const puls = (t, t0, d = .35) => ss((t - t0) / .08) * (1 - ss((t - t0 - d) / .15));
+
+// ---------- Licht
+const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04;
+Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 220 }); scene.add(sun, sun.target);
+const hemi = new THREE.HemisphereLight('#fff', '#888', 1); scene.add(hemi);
+const pm = new THREE.PMREMGenerator(renderer);
+const STIMMUNG = {};
+for (const [k, rot] of [['tag', -.9], ['abend', 3.14], ['nacht', 2.2]]) { const t = W.himmel(k); STIMMUNG[k] = { bg: t, env: pm.fromEquirectangular(t).texture, rot }; }
+const PRESET = {
+  tag: { h: 'tag', dir: V(.55, .7, .45), col: '#fff3dc', i: 3.2, hs: '#c4dcf5', hg: '#a89478', hi: 1.2, fog: '#cfdde8', fd: .0032, exp: 1.05, env: .6 },
+  salon: { h: 'tag', dir: V(.3, .6, -.75), col: '#fff0d0', i: 2.2, hs: '#ffe2c0', hg: '#6a3a30', hi: 1.15, fog: '#cfdde8', fd: .001, exp: 1.12, env: .5 },
+  bahnhof: { h: 'tag', dir: V(.4, .6, -.6), col: '#ffe8c8', i: 2.6, hs: '#d8dce4', hg: '#5a5048', hi: 1.1, fog: '#c8c4bc', fd: .006, exp: 1.08, env: .5 },
+  abend: { h: 'abend', dir: V(.0, .14, -.99), col: '#ff9a5a', i: 2.4, hs: '#8a6a9a', hg: '#4a3020', hi: .85, fog: '#d9906e', fd: .0042, exp: 1.1, env: .55 },
+};
+scene.fog = new THREE.FogExp2('#cfe2ef', .003);
+let SDIR = V(0, 1, 0);
+function stimmung(k) {
+  const p = PRESET[k], s = STIMMUNG[p.h];
+  scene.background = s.bg; scene.environment = s.env; scene.backgroundRotation.set(0, s.rot, 0); scene.environmentRotation.set(0, s.rot, 0); scene.environmentIntensity = p.env;
+  sun.color.set(p.col); sun.intensity = p.i; hemi.color.set(p.hs); hemi.groundColor.set(p.hg); hemi.intensity = p.hi;
+  scene.fog.color.set(p.fog); scene.fog.density = p.fd; renderer.toneMappingExposure = p.exp; SDIR = p.dir.clone().normalize();
+}
+
+// ---------- Welt
+const M = W.materialien();
+PA.paris(scene);
+const BLV = PA.BLV, SALON = PA.SALON, BHF = PA.BHF, TURM = PA.TURM;
+// zusätzliche Möbel: Hocker hinter dem Salontisch, kleiner Beistelltisch mit zwei Hockern
+const SX = [78.2, 79.1, 80.0, 80.9, 81.8], SZ = -1.55;
+for (const x of SX) PA.hocker(scene, x, 0, SZ, SALON.sitzY, .22);
+const BT = V(78.6, 0, 3.0), BT_H = .62, BT_L = V(78.0, 0, 3.0), BT_R = V(79.2, 0, 3.0);
+{ const m = new THREE.Mesh(new THREE.CylinderGeometry(.36, .36, .04, 24), PA.MP.tisch); m.position.set(BT.x, BT_H, BT.z); m.castShadow = m.receiveShadow = true; scene.add(m);
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(.04, .05, BT_H, 8), PA.MP.tisch); b.position.set(BT.x, BT_H / 2, BT.z); b.castShadow = true; scene.add(b);
+  const f = new THREE.Mesh(new THREE.CylinderGeometry(.22, .25, .04, 16), PA.MP.tisch); f.position.set(BT.x, .02, BT.z); scene.add(f); }
+PA.hocker(scene, BT_L.x, 0, BT_L.z, SALON.sitzY, .22); PA.hocker(scene, BT_R.x, 0, BT_R.z, SALON.sitzY, .22);
+// Turmmodell (3D) auf dem Salontisch
+const modell = PA.turm(scene, V(80.45, SALON.tischY + .07, -.15), .5);
+// Dokument auf dem Pult (Fälschung) mit Stempel-Abdruck
+const dokC = document.createElement('canvas'); dokC.width = 512; dokC.height = 700; const dokG = dokC.getContext('2d'); const dokT = new THREE.CanvasTexture(dokC); dokT.colorSpace = THREE.SRGBColorSpace; dokT.anisotropy = 8;
+function zeichneDok(stempel) {
+  const g = dokG; g.fillStyle = '#f7f1e0'; g.fillRect(0, 0, 512, 700); g.strokeStyle = '#8a6a3a'; g.lineWidth = 10; g.strokeRect(20, 20, 472, 660);
+  g.fillStyle = '#2a2430'; g.font = '900 44px Georgia'; g.textAlign = 'center'; g.fillText('RÉPUBLIQUE', 256, 100); g.font = '700 30px Georgia'; g.fillText('MINISTÈRE DES POSTES', 256, 150);
+  g.fillStyle = 'rgba(60,50,40,.5)'; for (let i = 0; i < 12; i++) g.fillRect(70, 210 + i * 30, 372 - (i % 3) * 50, 6);
+  g.strokeStyle = '#2a2430'; g.lineWidth = 3; g.beginPath(); g.moveTo(280, 610); g.bezierCurveTo(320, 570, 350, 640, 400, 590); g.stroke();
+  if (stempel > 0) { g.save(); g.globalAlpha = Math.min(1, stempel) * .85; g.translate(160, 580); g.rotate(-.25); g.strokeStyle = '#c2302a'; g.lineWidth = 10; g.beginPath(); g.arc(0, 0, 80, 0, 7); g.stroke(); g.beginPath(); g.arc(0, 0, 60, 0, 7); g.lineWidth = 4; g.stroke(); g.fillStyle = '#c2302a'; g.font = '900 30px Georgia'; g.fillText('OFFICIEL', 0, 10); g.restore(); }
+  dokT.needsUpdate = true;
+}
+zeichneDok(0);
+const dok = new THREE.Mesh(new THREE.PlaneGeometry(.36, .5), new THREE.MeshStandardMaterial({ map: dokT, roughness: .8 })); dok.rotation.x = -Math.PI / 2; dok.rotation.z = .15; dok.position.set(SALON.pult.x - .15, .815, SALON.pult.z - .05); dok.receiveShadow = true; scene.add(dok);
+// Geldbündel (3D) für die Übergabe
+const geldMat = new THREE.MeshStandardMaterial({ color: '#8dbb74', roughness: .7 });
+const geld3 = new THREE.Group(); for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.24, .03, .12), geldMat); b.position.set(i * .03, i * .032, i * .01); b.castShadow = true; geld3.add(b); } scene.add(geld3);
+
+// ---------- 2D-Figuren
+let T = 0;
+class Figur {
+  constructor(typ, H, extra = {}) {
+    this.typ = typ; this.H = H; this.extra = extra;
+    this.c = document.createElement('canvas'); this.c.width = CW; this.c.height = CH; this.g = this.c.getContext('2d');
+    this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
+    const w = H * CW / CH, geo = new THREE.PlaneGeometry(w, H); geo.translate(0, H / 2 - H * .024, 0);
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, alphaTest: .08, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    this.mesh.castShadow = true;
+    this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.tex, alphaTest: .5 });
+    scene.add(this.mesh);
+    const bc = document.createElement('canvas'); bc.width = bc.height = 64; const bx = bc.getContext('2d'); const gr = bx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); bx.fillStyle = gr; bx.fillRect(0, 0, 64, 64);
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(.9, .5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false })); this.blob.rotation.x = -Math.PI / 2; scene.add(this.blob);
+  }
+  // o.sitzAuf = { y: Sitzhöhe, boden: Bodenhöhe } → Gesäß liegt exakt auf, Füße exakt am Boden
+  set(p, dir, o, tint = 1) {
+    p = p.clone(); o = { ...o };
+    const s = .86 * this.H / 1024;
+    let blobX = 0;
+    if (o.sitzAuf) { const { y, boden } = o.sitzAuf; o.sitz = true; o.bein = (y - boden) / s - 3; p.y = y - .8393 * this.H + 778 * s; o.boden = boden; o.bob = (o.bob ?? Math.sin(T * 2.3 + this.H * 5) * 3) * .5; blobX = 175 * s; }
+    this.mesh.visible = true; this.blob.visible = !o.keinBlob;
+    this.mesh.position.copy(p);
+    const dx = cam.position.x - p.x, dz = cam.position.z - p.z; this.mesh.rotation.y = Math.atan2(dx, dz);
+    const right = new THREE.Vector3(); cam.getWorldDirection(right); right.cross(cam.up).normalize();
+    const flip = dir.dot(right) < 0;
+    const fr = right.clone().multiplyScalar(flip ? -blobX : blobX);
+    this.blob.position.set(p.x + fr.x, (o.boden ?? p.y) + .015, p.z + fr.z); this.blob.scale.set(o.sitz ? 1.1 : 1, 1, 1);
+    this.g.clearRect(0, 0, CW, CH);
+    figur(this.g, { typ: this.typ, flip, t: T, blink: blink(T, this.H * 7), bob: Math.sin(T * 2.3 + this.H * 5) * 4, ...this.extra, ...o });
+    this.tex.needsUpdate = true; this.mesh.material.color.setScalar(tint);
+  }
+  hide() { this.mesh.visible = this.blob.visible = false; }
+}
+const lustig = new Figur('lustig', 2.0);
+const poisson = new Figur('poisson', 1.98);
+const frau = new Figur('frau', 1.85);
+const hd = [new Figur('haendler', 1.98, { variante: 0 }), new Figur('haendler', 2.04, { variante: 1 }), new Figur('haendler', 1.94, { variante: 2 }), new Figur('haendler', 2.0, { variante: 3 })];
+const gend = new Figur('gendarme', 2.06);
+const kellner = new Figur('kellner', 1.96);
+const volk = [0, 1, 2, 3, 4, 5].map(i => new Figur(i % 3 === 2 ? 'haendler' : 'pariser', 1.9 + (i % 3) * .07, { variante: i }));
+const ALLE = [lustig, poisson, frau, ...hd, gend, kellner, ...volk];
+
+// ---------- Post
+const composer = new EffectComposer(renderer); composer.setPixelRatio(PR); composer.setSize(720, 1280);
+composer.addPass(new RenderPass(scene, cam));
+const bokeh = new BokehPass(scene, cam, { focus: 5, aperture: .003, maxblur: .007 }); composer.addPass(bokeh);
+const bloom = new UnrealBloomPass(new THREE.Vector2(720, 1280), .35, .5, 1.0); composer.addPass(bloom);
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRot: { value: 0 }, uFade: { value: 0 }, uVig: { value: .62 }, uSepia: { value: 0 }, uFlashFarbe: { value: new THREE.Color(1, 1, 1) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uFlash, uRot, uFade, uVig, uSepia; uniform vec3 uFlashFarbe; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uT*37.)*43758.5453); }
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 q = vUv-.5; float r = length(q*vec2(1.,.75));
+      float v = smoothstep(.85,.25,r); c.rgb *= mix(uVig, 1., v);
+      c.rgb = mix(c.rgb, c.rgb*vec3(1.04,1.0,.95), .5);
+      float l = dot(c.rgb, vec3(.299,.587,.114)); vec3 sep = vec3(l)*vec3(1.12,.92,.66) + vec3(.03,.01,0.);
+      c.rgb = mix(c.rgb, sep, uSepia); c.rgb *= mix(1., mix(.55, 1., v), uSepia);
+      c.rgb = mix(c.rgb, c.rgb*vec3(1.3,.35,.3), uRot*(.35 + .65*smoothstep(.2,.8,r)));
+      c.rgb += (h(vUv*vec2(1080.,1920.))-.5)*(.03 + uSepia*.05);
+      c.rgb = mix(c.rgb, uFlashFarbe, uFlash); c.rgb *= 1.-uFade; gl_FragColor = c; }`
+}); composer.addPass(grade);
+composer.addPass(new OutputPass());
+
+// ---------- Overlay
+const ov = document.getElementById('ov'), o2 = ov.getContext('2d');
+const OFF = .15;
+const WORTE = await (await fetch('woerter.json')).json();
+const Wt = i => WORTE[i][1] + OFF, We = i => WORTE[i][2] + OFF;
+const GOLD = new Set(['twice?', 'fortune.', 'idea.', 'forges', 'secret:', 'scrap.', 'riot.', 'bribe.', 'Vienna,', 'cash.', 'embarrassed,', 'again.', 'escapes.', 'bolt.', 'Eiffel', 'Tower...', 'Tower']);
+const GRP = []; { let i = 0; while (i < WORTE.length) { const g = [i]; const L = s => s.replace(/[^A-Za-z0-9]/g, '').length;
+  if (i + 1 < WORTE.length && L(WORTE[i][0]) <= 4 && L(WORTE[i][0]) + L(WORTE[i + 1][0]) <= 11 && WORTE[i + 1][1] - WORTE[i][2] < .35 && !/[.,?!:]$/.test(WORTE[i][0])) g.push(i + 1);
+  GRP.push(g); i += g.length; } }
+function untertitel(t) {
+  for (let k = GRP.length - 1; k >= 0; k--) {
+    const g = GRP[k], t0 = Wt(g[0]) - .04, ende = k + 1 < GRP.length ? Math.min(Wt(GRP[k + 1][0]) - .04, We(g[g.length - 1]) + .6) : We(g[g.length - 1]) + .6;
+    if (t < t0 || t > ende) continue;
+    const txt = g.map(i => WORTE[i][0].replace(/"/g, '')).join(' ');
+    const a = Math.min(1, (t - t0) / .09), s = .78 + .22 * (1 - Math.pow(1 - a, 3)) + Math.sin(Math.min(1, (t - t0) / .2) * Math.PI) * .06;
+    o2.save(); o2.translate(540, 1200); o2.scale(s, s);
+    o2.font = '900 100px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+    const wd = o2.measureText(txt).width; if (wd > 940) { const f = 940 / wd; o2.scale(f, f); }
+    o2.lineWidth = 22; o2.strokeStyle = '#000'; o2.shadowColor = 'rgba(0,0,0,.45)'; o2.shadowBlur = 18; o2.shadowOffsetY = 6; o2.strokeText(txt, 0, 0); o2.shadowColor = 'transparent';
+    const gold = g.some(i => GOLD.has(WORTE[i][0]));
+    o2.fillStyle = gold ? '#ffd23f' : '#fff'; o2.fillText(txt, 0, 0); o2.restore(); break;
+  }
+}
+function proj(v) { const p = v.clone().project(cam); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; }
+function backOut(d, T0 = .18) { const a = Math.min(1, d / T0); return 1 + 2.2 * Math.pow(a - 1, 3) + 1.4 * Math.pow(a - 1, 2); }
+function pop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.4; if (d < 0 || d > D) return;
+  const back = backOut(d), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y - d * (opt.steig ?? 30)); o2.rotate((opt.rot || 0) + (opt.wackel ? Math.sin(d * 30) * .05 : 0)); o2.scale(back * (opt.s || 1), back * (opt.s || 1));
+  o2.font = `900 ${opt.px || 150}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+  const wd = o2.measureText(txt).width; if (wd > 1000) { o2.scale(1000 / wd, 1000 / wd); }
+  o2.lineWidth = opt.lw || 26; o2.strokeStyle = opt.rand || OL; o2.strokeText(txt, 0, 0); o2.fillStyle = opt.farbe || '#ffd23f'; o2.fillText(txt, 0, 0);
+  o2.restore();
+}
+// Stempel (rot, schräg, schlägt auf)
+function stempelPop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.6; if (d < 0 || d > D) return;
+  const k = cl(d / .12), sc = lerp(2.2, 1, k * k) * (opt.s || 1), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade * (.4 + .6 * k); o2.translate(x, y); o2.rotate(opt.rot ?? -.22); o2.scale(sc, sc);
+  o2.font = `900 ${opt.px || 130}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle';
+  const w = o2.measureText(txt).width + 70, h = (opt.px || 130) * 1.25, col = opt.farbe || '#e02a2a';
+  o2.lineWidth = 16; o2.strokeStyle = OL; o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, 18); o2.stroke();
+  o2.lineWidth = 10; o2.strokeStyle = col; o2.stroke();
+  o2.lineWidth = 18; o2.lineJoin = 'round'; o2.strokeStyle = OL; o2.strokeText(txt, 0, 6); o2.fillStyle = col; o2.fillText(txt, 0, 6);
+  o2.restore();
+}
+function gluehbirne(x, y, s, t, t0, D = 1.6) {
+  const d = t - t0; if (d < 0 || d > D) return; const b = backOut(d, .2), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y); o2.scale(b * s, b * s); o2.lineJoin = 'round';
+  o2.strokeStyle = '#ffe680'; o2.lineWidth = 12; o2.lineCap = 'round'; for (let i = 0; i < 8; i++) { const a = -Math.PI / 2 + (i - 3.5) * .38, r0 = 110 + Math.sin(d * 12 + i) * 6; o2.beginPath(); o2.moveTo(Math.cos(a) * r0, -20 + Math.sin(a) * r0); o2.lineTo(Math.cos(a) * (r0 + 40), -20 + Math.sin(a) * (r0 + 40)); o2.stroke(); }
+  o2.shadowColor = 'rgba(255,230,120,.9)'; o2.shadowBlur = 50;
+  o2.beginPath(); o2.arc(0, -20, 70, Math.PI * .8, Math.PI * .2); o2.lineTo(30, 70); o2.lineTo(-30, 70); o2.closePath(); o2.fillStyle = '#fff2a0'; o2.fill(); o2.shadowColor = 'transparent'; o2.lineWidth = 12; o2.strokeStyle = OL; o2.stroke();
+  o2.beginPath(); o2.rect(-32, 70, 64, 40); o2.fillStyle = '#a8b0b8'; o2.fill(); o2.stroke(); o2.beginPath(); o2.moveTo(-32, 90); o2.lineTo(32, 90); o2.stroke();
+  o2.restore();
+}
+function muenzen(x, y, t, t0, n = 7, D = 1.6) {
+  const d = t - t0; if (d < 0 || d > D) return; const fade = Math.min(1, (D - d) / .3);
+  o2.save(); o2.globalAlpha = fade;
+  for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i - (n - 1) / 2) * .4, v = 700 + (i % 3) * 120, px = x + Math.cos(a) * v * d * .6, py = y + Math.sin(a) * v * d * .9 + 900 * d * d;
+    o2.save(); o2.translate(px, py); o2.scale(Math.cos(d * 9 + i), 1); o2.beginPath(); o2.arc(0, 0, 38, 0, 7); o2.fillStyle = '#ffd23f'; o2.fill(); o2.lineWidth = 9; o2.strokeStyle = OL; o2.stroke(); o2.font = '900 40px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.fillStyle = '#a8761a'; o2.fillText('F', 0, 2); o2.restore(); }
+  o2.restore();
+}
+function box2(txt, a, x = 540, y = 300, bg = '#2a3a5a', px = 96) {
+  if (a <= 0) return;
+  o2.save(); o2.globalAlpha = a; o2.translate(x, y); o2.scale(.85 + .15 * a, .85 + .15 * a);
+  o2.font = `900 ${px}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round'; const w = o2.measureText(txt).width + 90, h = px * 1.5;
+  o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, 36); o2.fillStyle = bg; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.lineWidth = 18; o2.strokeText(txt, 0, 6); o2.fillStyle = '#ffd23f'; o2.fillText(txt, 0, 6); o2.restore();
+}
+// Zeitung als großes Overlay (Detail "tiny article")
+function zeitungOv(t, t0, zoom) {
+  const d = t - t0; if (d < 0) return; const a = ss(d / .25);
+  o2.save(); o2.globalAlpha = a; o2.translate(540, 820); const s = lerp(.9, 1.55, zoom); o2.scale(s, s); o2.rotate(-.04 + zoom * .04); o2.translate(-lerp(0, 150, zoom), -lerp(0, 120, zoom));
+  o2.beginPath(); o2.rect(-430, -520, 860, 1040); o2.fillStyle = '#efe8d6'; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.fillStyle = OL; o2.font = '900 110px Georgia'; o2.textAlign = 'center'; o2.fillText('LE JOURNAL', 0, -400); o2.fillRect(-380, -360, 760, 8); o2.font = '700 30px Georgia'; o2.fillText('PARIS — 1925', 0, -320);
+  o2.fillStyle = 'rgba(40,30,20,.55)';
+  for (const cx of [-280, -90, 100, 290]) for (let i = 0; i < 22; i++) { if (cx >= 100 && i > 9 && i < 19) continue; o2.fillRect(cx - 80, -270 + i * 30, 160 - (i % 4) * 18, 10); }
+  o2.fillStyle = '#5a4a3a'; o2.fillRect(-370, -270, 340, 200);
+  const hl = 1 + .06 * Math.sin(d * 8);
+  o2.save(); o2.translate(195, 140); o2.scale(hl, hl); o2.beginPath(); o2.rect(-180, -130, 360, 260); o2.fillStyle = '#fbf6e8'; o2.fill(); o2.lineWidth = 6; o2.strokeStyle = OL; o2.stroke();
+  o2.fillStyle = OL; o2.font = '900 34px Georgia'; o2.fillText('THE TOWER IS RUSTING', 0, -80); o2.font = '700 26px Georgia'; o2.fillText('Repairs would cost a fortune', 0, -40);
+  o2.fillStyle = 'rgba(40,30,20,.55)'; for (let i = 0; i < 5; i++) o2.fillRect(-150, -6 + i * 26, 300 - (i % 2) * 70, 9);
+  turmModellOv(-120, 120, .35); o2.restore();
+  if (zoom > .2) { o2.save(); o2.globalAlpha = ss((zoom - .2) / .3); o2.translate(195, 140); o2.lineWidth = 14; o2.strokeStyle = '#e02a2a'; o2.beginPath(); o2.ellipse(0, 0, 250, 185, -.05, 0, 7 * Math.min(1, (zoom - .2) * 2)); o2.stroke(); o2.restore(); }
+  o2.restore();
+}
+function turmModellOv(x, y, s) { turmModell(o2, x, y, s, 1); }
+function speedlines(t, st) {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .5 * st; o2.strokeStyle = '#fff'; o2.lineCap = 'round';
+  for (let i = 0; i < 30; i++) { const r = Math.sin(i * 91.7) * .5 + .5, y = 120 + r * 1650, ph = (t * 3.2 + i * .137) % 1, x = 1250 - ph * 1600, l = 160 + (i % 5) * 80; o2.lineWidth = 3 + (i % 3) * 2; o2.beginPath(); o2.moveTo(x, y); o2.lineTo(x + l, y); o2.stroke(); }
+  o2.restore();
+}
+function zoomlinien(x, y, t, st) {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .45 * st; o2.fillStyle = '#fff';
+  for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2 + Math.sin(i * 7.1) * .05, r0 = 430 + ((t * 900 + i * 53) % 260), r1 = r0 + 220 + (i % 4) * 60, w = .012;
+    o2.beginPath(); o2.moveTo(x + Math.cos(a - w) * r0, y + Math.sin(a - w) * r0); o2.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); o2.lineTo(x + Math.cos(a + w) * r0, y + Math.sin(a + w) * r0); o2.fill(); }
+  o2.restore();
+}
+// Logik-Kette: BRIBE → REAL OFFICIAL ✓
+function logik(t, t0, t1) {
+  const a = ss((t - t0) / .25); if (a <= 0) return;
+  o2.save(); o2.globalAlpha = a; o2.translate(540, 330);
+  const kasten = (txt, x, bg, k) => { if (k <= 0) return; o2.save(); o2.translate(x, 0); const b = backOut(k * .2, .2); o2.scale(b, b); o2.font = '900 62px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; const w = o2.measureText(txt).width + 60;
+    o2.beginPath(); o2.roundRect(-w / 2, -60, w, 120, 30); o2.fillStyle = bg; o2.fill(); o2.lineWidth = 12; o2.strokeStyle = OL; o2.stroke(); o2.lineJoin = 'round'; o2.lineWidth = 14; o2.strokeText(txt, 0, 4); o2.fillStyle = '#fff'; o2.fillText(txt, 0, 4); o2.restore(); };
+  kasten('BRIBE', -300, '#8a5a2e', cl((t - t0) / .2));
+  const k2 = cl((t - t1) / .2);
+  if (k2 > 0) { o2.lineWidth = 16; o2.strokeStyle = OL; o2.lineCap = 'round'; o2.beginPath(); o2.moveTo(-170, 0); o2.lineTo(-170 + 120 * k2, 0); o2.stroke(); o2.beginPath(); o2.moveTo(-70, -26); o2.lineTo(-44, 0); o2.lineTo(-70, 26); o2.stroke(); }
+  kasten('REAL OFFICIAL ✓', 230, '#2f7a3a', cl((t - t1 - .15) / .2));
+  o2.restore();
+}
+function schraube(x, y, s, t, t0, D = 3) {
+  const d = t - t0; if (d < 0) return; const b = backOut(d, .25);
+  o2.save(); o2.translate(x, y); o2.scale(b * s, b * s); o2.rotate(Math.sin(d * 2) * .1); o2.lineJoin = 'round'; o2.lineWidth = 12; o2.strokeStyle = OL;
+  o2.beginPath(); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; o2.lineTo(Math.cos(a) * 80, -60 + Math.sin(a) * 50); } o2.closePath(); o2.fillStyle = '#b8bec6'; o2.fill(); o2.stroke();
+  o2.beginPath(); o2.rect(-34, -40, 68, 190); o2.fillStyle = '#a8aeb6'; o2.fill(); o2.stroke();
+  o2.lineWidth = 7; for (let i = 0; i < 7; i++) { o2.beginPath(); o2.moveTo(-34, -20 + i * 24); o2.lineTo(34, -8 + i * 24); o2.stroke(); }
+  o2.restore();
+}
+
+// ---------- Hilfen
+function kamera(pos, ziel, fov = 50, ap = .003, fokus) { cam.position.copy(pos); cam.lookAt(ziel); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); bokeh.uniforms.focus.value = fokus ?? pos.distanceTo(ziel); bokeh.uniforms.aperture.value = ap; }
+function bahn(pts, u) { return new THREE.CatmullRomCurve3(pts).getPoint(cl(u)); }
+const LATER = []; const P = f => LATER.push(f);
+const GW = .16; // Gehweghöhe
+const bodenY = (x) => Math.abs(x) > 5.05 && Math.abs(x) < 8 ? GW : 0;
+function geh(a, b, t, t0, dur) { const u = cl((t - t0) / dur), k = ss(u); const p = a.clone().lerp(b, k); p.y = bodenY(p.x); const v = u > 0 && u < 1 ? Math.min(1, Math.sin(u * Math.PI) * 2.2) : 0; return { p, walk: v, phase: (t - t0) * 7.5, fertig: u >= 1 }; }
+const S = {};
+const cuts = [9, 23, 25, 36, 41, 51, 61, 80, 85, 93, 100, 105, 124, 140, 148, 163, 174, 189, 200];
+cuts.forEach((w, i) => S['s' + (i + 2)] = Wt(w) - .2); S.s2 = We(8) + .35; S.END = 84.9;
+window.S = S; window.CAM = cam;
+const SITZ_S = { y: SALON.sitzY, boden: 0 };
+const CAFE_SITZ = { y: GW + .38, boden: GW };
+const LUSTIG_CAFE = V(6.2, 0, BLV.cafe.z - 2.3);
+
+window.renderAt = function (t) {
+  T = t; o2.clearRect(0, 0, 1080, 1920); LATER.length = 0;
+  let flash = 0, rotv = 0, fade = 0, shake = 0, vig = .62, sepia = 0; grade.uniforms.uFlashFarbe.value.setRGB(1, 1, 1);
+  for (const f of ALLE) f.hide();
+  geld3.visible = false; BHF.wagen.position.x = BHF.o.x; zeichneDok(0);
+  let dampf = 1;
+  stimmung('tag');
+
+  if (t < S.s2) {
+    // HOOK: kurze, weiche Fahrt den Boulevard hinunter auf Lustig zu – der Turm dahinter
+    const u = sm(t / 2.4);
+    const lp = V(1.5, 0, -6.2);
+    const pos = bahn([V(3.6, 3.4, 4.5), V(3.0, 2.2, 0.6), V(2.5, 1.65, -2.4)], u);
+    kamera(pos, V(1.2, lerp(3.2, 2.3, u), -8.5), lerp(52, 46, u), .0012, pos.distanceTo(lp));
+    const verk = ss((t - (Wt(4) - .15)) / .25);
+    lustig.set(lp, V(1, 0, .4), { mund: { art: 'grinsen' }, look: [.5, -.05], armV: [lerp(1.2, 2.5, verk), lerp(-.6, -.4, verk)], itemV: 'dokument', armH: [.3, -.2], halb: .2, brauePlus: 10 * verk });
+    P(() => { stempelPop('SOLD!', 560, 380, t, Wt(4), { px: 150, dauer: 4.4 - Wt(4), rot: -.2 });
+      if (t > Wt(8)) pop('×2', 820, 560, t, Wt(8), { px: 200, farbe: '#ff4b4b', dauer: S.s2 - Wt(8), steig: 0, wackel: true }); });
+  } else if (t < S.s3) {
+    // Café: Lustig sitzt (wirklich auf dem Hocker) und liest Zeitung
+    const u = (t - S.s2) / (S.s3 - S.s2);
+    const pos = V(3.2, 1.35, -1.2).lerp(V(3.9, 1.25, -1.0), sm(u));
+    kamera(pos, V(6.3, 1.05, -.5), 44, .0035, pos.distanceTo(LUSTIG_CAFE));
+    lustig.set(LUSTIG_CAFE, V(0, 0, 1), { sitzAuf: CAFE_SITZ, armV: [1.75, -1.75], itemV: 'zeitung', armH: [1.5, -1.6], look: [.6, .25], halb: .1, mund: { art: 'smile', smile: .2 }, hut: 'melone' });
+    const kw = geh(V(6.0, 0, 4.4), V(6.9, 0, 1.6), t, S.s2, 2.6);
+    kellner.set(kw.p, V(-.2, 0, -1), { walk: kw.walk, phase: kw.phase, armV: [2.5, -2.3], itemV: 'tasse', armH: [.4, -.2], mund: { art: 'smile', smile: .6 }, look: [.2, 0] });
+    P(() => { pop('PARIS', 540, 300, t, S.s2 + .12, { px: 160, farbe: '#fff', dauer: Wt(11) - S.s2 - .12, steig: 3 }); pop('1925', 540, 450, t, Wt(10) - .3, { px: 150, dauer: Wt(11) - Wt(10) + .4, steig: 3 });
+      if (t > Wt(11)) stempelPop('CON MAN', 540, 300, t, Wt(11), { px: 110, dauer: Wt(13) - Wt(11) + .05, rot: -.08 });
+      if (t > Wt(13)) pop('VICTOR LUSTIG', 540, 320, t, Wt(13), { px: 120, dauer: 2.2, steig: 4 }); });
+  } else if (t < S.s4) {
+    // die Zeitung als Detail: der winzige Artikel
+    const u = (t - S.s3) / (S.s4 - S.s3);
+    const pos = V(4.6, 1.2, -1.0); kamera(pos, V(6.3, 1.05, -.6), 40, .006, pos.distanceTo(LUSTIG_CAFE));
+    lustig.set(LUSTIG_CAFE, V(0, 0, 1), { sitzAuf: CAFE_SITZ, armV: [1.75, -1.75], itemV: 'zeitung', armH: [1.5, -1.6], look: [.6, .25], augen: 'gross', hut: 'melone' });
+    P(() => zeitungOv(t, S.s3, sm(u * 1.2)));
+    vig = .45;
+  } else if (t < S.s5) {
+    // der Turm rostet: Nahaufnahme eines Beins, Kamera kippt nach oben
+    const u = (t - S.s4) / (S.s5 - S.s4);
+    PA.MP.turm.map = PA.MP.turmRost.map;
+    const pos = V(26, 2.5, -103).lerp(V(25, 3.5, -106), sm(u));
+    kamera(pos, V(13, lerp(8, 16, sm(u)), -121), 46, .0012, 22);
+    P(() => { stempelPop('RUSTY', 540, 520, t, Wt(29), { px: 130, farbe: '#d9772a', dauer: 1.6, rot: .12 });
+      if (t > Wt(35)) { pop('FORTUNE', 540, 820, t, Wt(35), { px: 140, dauer: 1.3, steig: 10 }); muenzen(540, 1000, t, Wt(35), 9); } });
+    const pa = geh(V(22.5, 0, -110), V(19.5, 0, -114.5), t, S.s4, 4.0);
+    volk[0].set(pa.p, V(1, 0, -.8), { walk: pa.walk, phase: pa.phase, armV: [.4, -.2], armH: [.3, -.2], look: [.4, -.4] });
+  } else if (t < S.s6) {
+    // die Idee: Zeitung sinkt, Grinsen, Glühbirne
+    const u = (t - S.s5) / (S.s6 - S.s5);
+    const pos = V(3.3, 1.45, -.3).lerp(V(3.9, 1.45, -.4), sm(u));
+    kamera(pos, V(6.25, 1.6, -.75), 44, .004, pos.distanceTo(LUSTIG_CAFE));
+    const runter = ss((t - S.s5) / .5);
+    lustig.set(LUSTIG_CAFE, V(0, 0, 1), { sitzAuf: CAFE_SITZ, armV: [lerp(1.75, 1.2, runter), -1.75], itemV: 'zeitung', armH: [lerp(1.5, .9, runter), -1.6], look: [lerp(.6, -.3, runter), lerp(.25, -.1, runter)], mund: t > Wt(38) ? { art: 'grinsen' } : { art: 'smile', smile: .2 }, augen: t > Wt(40) - .1 ? 'boese' : 'normal', brauePlus: t > Wt(40) ? 14 : 0, hut: 'melone' });
+    P(() => gluehbirne(540, 330, .9, t, Wt(40) - .15, 2.0));
+  } else if (t < S.s7) {
+    // Fälscherecke im Hotelzimmer: Stempel auf Regierungspapier, dann "hoher Beamter" mit Zylinder
+    stimmung('salon');
+    const k2 = Wt(45) - .15, pu = SALON.pult;
+    if (t < k2) {
+      const u = (t - S.s6) / (k2 - S.s6);
+      const pos = V(pu.x - 1.4, 1.75, pu.z - 2.2).lerp(V(pu.x - 1.0, 1.6, pu.z - 1.6), sm(u));
+      kamera(pos, V(pu.x - .1, 1.0, pu.z + .3), 44, .004);
+      const hits = [Wt(42), Wt(43) + .1, Wt(44)]; let schlag = 0, gestempelt = 0;
+      for (const h of hits) { schlag = Math.max(schlag, puls(t, h - .12, .12)); if (t > h) gestempelt = 1; }
+      zeichneDok(gestempelt);
+      lustig.set(V(pu.x - .1, 0, pu.z + .75), V(0, 0, -1), { armV: [lerp(1.75, 1.25, schlag), lerp(-.9, -.55, schlag)], itemV: 'stempel', armH: [.9, -1.1], look: [.2, .7], mund: { art: 'grinsen' }, halb: .3, hut: false });
+      P(() => { if (t > Wt(42)) stempelPop('FORGED', 540, 420, t, Wt(42), { px: 120, dauer: 1.8 }); });
+    } else {
+      const d = t - k2, u = d / (S.s7 - k2);
+      const lp = V(82.2, 0, 1.2);
+      const pos = V(82.0, 1.4, 5.4).lerp(V(82.1, 1.4, 4.6), sm(u)); kamera(pos, V(82.2, 1.15, 1.2), 44, .0035);
+      lustig.set(lp, V(.3, 0, 1), { hut: 'zylinder', armV: [2.2 + Math.sin(t * 3) * .05, -2.6], armH: [1.0, -1.6], itemH: 'dokument', mund: { art: 'smile', smile: .5 }, halb: .45, look: [.4, .1], brauePlus: 12, tilt: -.06 });
+      P(() => { pop('HIGH', 540, 330, t, Wt(49), { px: 140, farbe: '#fff', dauer: 1.6, steig: 4 }); pop('OFFICIAL', 540, 480, t, Wt(50), { px: 150, dauer: 1.3, steig: 4 }); });
+    }
+  } else if (t < S.s8) {
+    // Fünf Schrotthändler kommen zum noblen Hotel
+    const u = (t - S.s7) / (S.s8 - S.s7), h = BLV.hotel;
+    const pos = V(-2.2, 1.5, -7.2).lerp(V(-2.8, 1.45, -8.4), sm(u)); kamera(pos, V(-5.4, 1.25, -14.5), 48, .002);
+    const leute = [poisson, ...hd];
+    leute.forEach((f, i) => { const a = V(-1.6 + i * .9, 0, -15.0 + (i % 2) * .4), b = V(-6.0 + i * .55, 0, -14.2 + (i % 2) * .45);
+      const w = geh(a, b, t, S.s7 + i * .3, 3.2); f.set(w.p, b.clone().sub(a).normalize(), { walk: w.walk, phase: w.phase + i, armV: [.35 + Math.sin(w.phase + i) * .2 * w.walk, -.25], armH: [.3 - Math.sin(w.phase + i) * .2 * w.walk, -.2], look: [.5, -.1], mund: { art: 'smile', smile: .5 }, itemV: i === 0 ? 'kofferZu' : null }); });
+    P(() => { if (t > Wt(53)) pop('5 SCRAP DEALERS', 540, 330, t, Wt(53), { px: 110, dauer: Wt(59) - Wt(53), steig: 4 });
+      if (t > Wt(59)) pop('FANCY HOTEL', 540, 330, t, Wt(59), { px: 120, farbe: '#fff', dauer: 1.4, steig: 4 }); });
+  } else if (t < S.s9) {
+    // Salon: Lustig verrät das "Geheimnis" – Turm abreißen, als Schrott verkaufen
+    stimmung('salon');
+    const u = (t - S.s8) / (S.s9 - S.s8);
+    const pos = V(81.95, 1.8, 4.7).lerp(V(81.95, 1.65, 4.0), sm(u)); kamera(pos, V(81.95, 1.2, -.9), 50, .0025);
+    const leute = [hd[0], hd[1], poisson, hd[2], hd[3]];
+    const fluester = ss((t - (Wt(64))) / .3) * (1 - ss((t - Wt(67)) / .3)), abriss = t > Wt(71) - .1;
+    leute.forEach((f, i) => f.set(V(SX[i], 0, SZ), V(0, 0, 1), { sitzAuf: SITZ_S, look: [.7, .1], armV: [1.0, -1.4], armH: [.8, -1.2], augen: abriss ? 'gross' : 'normal', mund: abriss ? { art: 'o', auf: .5 } : { art: 'smile', smile: .1 }, lean: fluester * .12, hut: f === poisson ? 'melone' : undefined }, .97));
+    lustig.set(V(82.75, 0, -.3), V(-1, 0, -.2), { hut: false, armV: fluester > .3 ? [2.6, -2.7] : abriss ? [2.6 + Math.sin(t * 5) * .1, .2] : [1.5, -.8], handV: fluester > .3 ? 'finger' : abriss ? 'fuenf' : undefined, armH: [.4, -.2], mund: fluester > .3 ? { art: 'o', auf: .15 } : { art: 'smile', smile: .4, auf: .25 + .15 * Math.sin(t * 13) }, look: [-.6, .1], lean: fluester * -.1 });
+    P(() => { if (t > Wt(66)) pop('SHHH...', 560, 320, t, Wt(66), { px: 100, farbe: '#fff', dauer: 1.2, steig: 10 });
+      if (t > Wt(71)) stempelPop('TEAR DOWN', 540, 360, t, Wt(71), { px: 110, dauer: Wt(76) - Wt(71) });
+      if (t > Wt(78)) stempelPop('SCRAP', 540, 360, t, Wt(78) + .1, { px: 140, farbe: '#d9772a', dauer: 1.4, rot: .1 }); });
+  } else if (t < S.s10) {
+    // 7.000 Tonnen Eisen: Untersicht auf den ganzen Turm
+    const u = (t - S.s9) / (S.s10 - S.s9);
+    const pos = V(12, 1.6, -78).lerp(V(10, 1.4, -84), sm(u)); kamera(pos, V(0, 34, -135), lerp(54, 50, sm(u)), .0006, 60);
+    const zahl = Math.round(7000 * ss((t - Wt(80)) / (Wt(82) - Wt(80) + .2)) / 10) * 10;
+    P(() => { if (t > Wt(80)) box2(zahl.toLocaleString('en-US') + ' TONS', ss((t - Wt(80)) / .2), 540, 360, '#5a3a22', 110);
+      if (t > Wt(84)) pop('OF IRON', 540, 560, t, Wt(84), { px: 110, farbe: '#fff', dauer: 1.2, steig: 4 }); });
+  } else if (t < S.s11) {
+    // "Niemand darf es wissen…" – dann die Vorstellung: Paris randaliert
+    const k2 = Wt(89) - .05;
+    if (t < k2) {
+      stimmung('salon');
+      const d = t - S.s10; const pos = V(82.1, 1.45, 2.7); kamera(pos, V(82.6, 1.2, -.3), 42, .004);
+      lustig.set(V(82.75, 0, -.3), V(-1, 0, .3), { hut: false, armV: [2.55, -2.75], handV: 'finger', armH: [.4, -.2], mund: { art: 'o', auf: .1 }, look: [.5, .1], halb: .3, brauen: .5 });
+      hd[3].set(V(SX[4], 0, SZ), V(0, 0, 1), { sitzAuf: SITZ_S, look: [.7, .1], armV: [1.0, -1.4], armH: [.8, -1.2], mund: { art: 'smile', smile: -.2 } }, .97);
+      P(() => pop('TOP SECRET', 540, 360, t, Wt(85), { px: 120, farbe: '#ff4b4b', dauer: k2 - Wt(85), steig: 4, rot: -.05 }));
+    } else {
+      const d = t - k2; rotv = .55; shake = .03;
+      const pos = V(0, 1.45, -14.0).lerp(V(0, 1.4, -14.8), sm(d / 1.6)); kamera(pos, V(0, 1.2, -20), 50, .002);
+      volk.forEach((f, i) => { const x = -1.5 + i * .6, z = -19.4 - (i % 2) * 1.3; f.set(V(x, 0, z), V(i < 3 ? 1 : -1, 0, 1), { armV: [1.9 + Math.sin(t * 12 + i) * .15, 1.0], handV: 'faust', armH: [2.0 + Math.cos(t * 10 + i) * .15, .9], mund: { art: 'schrei', auf: .8 + .2 * Math.sin(t * 15 + i) }, augen: 'boese', brauen: -1.3, wut: 1, bob: -Math.abs(Math.sin(t * 9 + i)) * 14 }); });
+      P(() => stempelPop('RIOT!', 540, 400, t, Wt(92), { px: 170, dauer: 1.4 }));
+    }
+  } else if (t < S.s12) {
+    // André Poisson: der eine Händler, der unbedingt will
+    stimmung('salon');
+    const u = (t - S.s11) / (S.s12 - S.s11);
+    const pp = V(SX[2], 0, SZ);
+    const pos = V(80.5, 1.3, 2.4).lerp(V(80.15, 1.25, 1.0), sm(u)); kamera(pos, V(80.0, 1.15, SZ), 42, .006, pos.distanceTo(pp));
+    [hd[0], hd[1], null, hd[2], hd[3]].forEach((f, i) => f && f.set(V(SX[i], 0, SZ), V(0, 0, 1), { sitzAuf: SITZ_S, look: [.6, .1], armV: [1.0, -1.4], armH: [.8, -1.2] }, .55));
+    const gier = ss((t - Wt(97)) / .3);
+    poisson.set(pp, V(0, 0, 1), { sitzAuf: SITZ_S, look: [.4, 0], augen: gier > .3 ? 'gross' : 'normal', mund: { art: 'smile', smile: .9, auf: .3 * gier }, armV: [lerp(1.0, 2.2, gier), lerp(-1.4, -1.0, gier)], handV: gier > .5 ? 'fuenf' : undefined, armH: [lerp(.8, 2.0, gier), -1.0], schweiss: gier * .8, bob: gier * Math.sin(t * 25) * 3 });
+    P(() => { pop('ANDRÉ POISSON', 540, 330, t, Wt(95), { px: 110, dauer: 1.8, steig: 4 }); if (t > Wt(99)) pop('WANTS IT!', ...proj(V(80, 2.4, SZ)), t, Wt(99), { px: 120, farbe: '#ff4b4b', dauer: 1.3, steig: 20, wackel: true }); });
+    P(() => zoomlinien(540, 900, t, gier * .7));
+  } else if (t < S.s13) {
+    // seine Frau ist misstrauisch
+    const u = (t - S.s12) / (S.s13 - S.s12), h = BLV.hotel;
+    const fp = V(-6.4, GW, -12.45), pp = V(-6.3, GW, -11.55);
+    const pos = V(-1.5, 1.4, -11.7).lerp(V(-2.1, 1.38, -12.0), sm(u)); kamera(pos, V(-6.4, 1.15, -12.0), 46, .004, 4.5);
+    frau.set(fp, V(0, 0, 1), { armV: [1.3, -2.0], armH: [1.3, -2.0], augen: 'boese', brauen: 1, mund: { art: 'smile', smile: -.5 }, look: [.6, 0], tilt: .06 });
+    poisson.set(pp, V(0, 0, -1), { armV: [.6, -.3], armH: [.4, -.2], mund: { art: 'smile', smile: .7, auf: .2 }, look: [.6, -.1], schweiss: ss((t - Wt(104)) / .3) * .6 });
+    P(() => { if (t > Wt(102)) pop('?', 800, 640, t, Wt(102), { px: 170, farbe: '#ff4b4b', dauer: 2.4, steig: 0, wackel: true }); if (t > Wt(104)) pop('SUSPICIOUS', 540, 330, t, Wt(104), { px: 110, farbe: '#ff8a4b', dauer: 1.3, steig: 4 }); });
+  } else if (t < S.s14) {
+    // das "Geständnis" am Beistelltisch – beide sitzen wirklich auf ihren Hockern
+    stimmung('salon');
+    const u = (t - S.s13) / (S.s14 - S.s13);
+    const pos = V(78.6, 1.2, 7.2).lerp(V(78.6, 1.15, 6.7), sm(u)); kamera(pos, V(78.6, .85, 3.0), 46, .002);
+    const armut = ss((t - Wt(113)) / .3), bribe = ss((t - (Wt(123) - .25)) / .25);
+    lustig.set(BT_L, V(1, 0, 0), { sitzAuf: SITZ_S, hut: false, mund: { art: 'smile', smile: lerp(.2, -.6, armut), auf: .2 + .15 * Math.sin(t * 12) }, brauen: armut * .8, brauenHoch: armut * 10, armV: bribe > 0 ? [lerp(1.8, 1.4, bribe), lerp(-.5, -1.0, bribe)] : [lerp(1.2, 1.8, armut), lerp(-1.0, -.5, armut)], handV: armut > .4 && bribe < .3 ? 'fuenf' : undefined, itemV: bribe > .4 ? 'umschlag' : null, armH: [lerp(.9, 1.6, armut), -.6], look: [.5, .05] });
+    poisson.set(BT_R, V(-1, 0, 0), { sitzAuf: SITZ_S, mund: { art: 'smile', smile: .3 }, armV: [1.0, -1.3], armH: [.9, -1.2], look: [.5, 0], augen: bribe > .3 ? 'gross' : 'normal' });
+    P(() => { if (t > Wt(113)) pop('POORLY PAID', 540, 330, t, Wt(113), { px: 110, farbe: '#fff', dauer: Wt(121) - Wt(113), steig: 3 });
+      if (t > Wt(121)) muenzen(...proj(V(78.6, 1.6, 3)), t, Wt(121), 5, 1.2);
+      if (t > Wt(123)) stempelPop('A BRIBE', 540, 360, t, Wt(123), { px: 140, dauer: 1.2, farbe: '#ffd23f' }); });
+  } else if (t < S.s15) {
+    // genau das überzeugt Poisson: nur ein echter Beamter verlangt Schmiergeld
+    stimmung('salon');
+    const u = (t - S.s14) / (S.s15 - S.s14);
+    const pos = V(79.9, 1.25, 6.2).lerp(V(79.7, 1.2, 5.5), sm(u)); kamera(pos, V(79.2, 1.0, 3.0), 42, .004, pos.distanceTo(BT_R));
+    const klick = ss((t - Wt(128)) / .25);
+    poisson.set(BT_R, V(-1, 0, 0), { sitzAuf: SITZ_S, mund: { art: 'smile', smile: lerp(.3, 1, klick), auf: .2 * klick }, armV: klick > .3 ? [2.4, -1.6] : [1.0, -1.3], handV: klick > .3 ? 'thumb' : undefined, armH: [.9, -1.2], look: [.5, -.05], augen: 'normal', brauePlus: klick * 16 });
+    lustig.set(BT_L, V(1, 0, 0), { sitzAuf: SITZ_S, hut: false, itemV: 'umschlag', armV: [1.4, -1.0], armH: [.9, -.6], mund: { art: 'grinsen' }, look: [.5, 0], halb: .3 }, .92);
+    P(() => { gluehbirne(540, 330, .8, t, Wt(128) - .1, Wt(130) - Wt(128)); logik(t, Wt(130), Wt(133) + .1); });
+  } else if (t < S.s16) {
+    // Bezahlung: der Turm + das Schmiergeld
+    stimmung('salon');
+    const u = (t - S.s15) / (S.s16 - S.s15);
+    const pos = V(78.6, 1.25, 7.2).lerp(V(78.6, 1.2, 6.8), sm(u)); kamera(pos, V(78.6, .88, 3.0), 46, .002);
+    const gib = ss((t - Wt(141)) / .35), gib2 = ss((t - Wt(146)) / .3);
+    poisson.set(BT_R, V(-1, 0, 0), { sitzAuf: SITZ_S, mund: { art: 'smile', smile: .9 }, armV: [lerp(1.0, 1.9, Math.max(gib * (1 - gib2 * .5), gib2)), -.3], itemV: gib2 > .3 ? 'umschlag' : 'geld', armH: [.9, -1.2], look: [.5, 0] });
+    lustig.set(BT_L, V(1, 0, 0), { sitzAuf: SITZ_S, hut: false, armV: [1.7, -.6], handV: 'fuenf', armH: [.9, -.6], mund: { art: 'grinsen' }, look: [.5, 0], augen: gib > .5 ? 'boese' : 'normal' });
+    geld3.visible = t > Wt(141) + .3; geld3.position.set(BT.x - .15, BT_H + .03, BT.z + .05); geld3.rotation.y = .4;
+    P(() => { if (t > Wt(143)) pop('TOWER', 540, 330, t, Wt(143), { px: 130, dauer: Wt(148) - Wt(143), steig: 3 }); if (t > Wt(145)) pop('+ BRIBE', 540, 480, t, Wt(145), { px: 120, farbe: '#8dff5a', dauer: Wt(148) - Wt(145), steig: 3 }); if (t > Wt(141)) muenzen(540, 700, t, Wt(141) + .1, 6, 1.3); });
+  } else if (t < S.s17) {
+    // Zug nach Wien: Lustig sitzt im Abteilfenster, Koffer voller Geld, Zug fährt an
+    stimmung('bahnhof');
+    const u = (t - S.s16) / (S.s17 - S.s16), ab = Math.max(0, t - Wt(156)), dx = .5 * ab * ab * 1.2;
+    BHF.wagen.position.x = BHF.o.x + dx;
+    const sitz = V(BHF.o.x - .9 + dx, 0, BHF.o.z - .8 + .25), sitzY = .55 + .8 + .36;
+    const pos = V(BHF.o.x - 1.4, 2.05, 3.6).lerp(V(BHF.o.x - .6, 2.0, 3.0), sm(u)); kamera(pos, V(BHF.o.x - .9 + dx * .85, 1.95, BHF.o.z - .6), 44, .003);
+    lustig.set(sitz, V(1, 0, 0), { sitzAuf: { y: sitzY, boden: .55 + .8 }, keinBlob: true, hut: 'melone', armV: t > Wt(156) ? [2.7 + Math.sin(t * 9) * .2, .3] : [1.3, -1.4], handV: t > Wt(156) ? 'fuenf' : undefined, armH: [1.3, -1.4], itemH: 'koffer', mund: { art: 'smile', smile: 1, auf: .3 }, look: [.6, 0] });
+    hd[2].set(V(BHF.o.x - 3.6, BHF.steig, 2.2), V(1, 0, -.3), { hut: 'melone', hutFarbe: '#3a3a40', armV: [.4, -.2], armH: [.3, -.2], look: [.6, -.1] }, .9);
+    P(() => { if (t > Wt(156)) pop('VIENNA', 540, 330, t, Wt(156), { px: 140, dauer: 1.5, steig: 4 }); if (t > Wt(159)) pop('CASH!', ...proj(sitz.clone().add(V(-.25, 2.0, 0))), t, Wt(159) + .2, { px: 110, farbe: '#8dff5a', dauer: 1.3, steig: 20 }); });
+    P(() => speedlines(t, ss((t - (Wt(160))) / .5) * .7));
+  } else if (t < S.s18) {
+    // Poisson schämt sich – geht an der Polizei vorbei
+    const u = (t - S.s17) / (S.s18 - S.s17), p = BLV.polizei;
+    const pos = V(3.6, 1.7, -31.5).lerp(V(4.2, 1.6, -32.4), sm(u)); kamera(pos, V(7.6, 1.6, -34.2), 46, .003);
+    const w = geh(V(6.0, 0, -31.7), V(6.7, 0, -33.6), t, S.s17, 2.0), w2 = geh(V(6.7, 0, -33.6), V(6.4, 0, -37.4), t, Wt(172), 2.2);
+    const zweite = t > Wt(172), pw = zweite ? w2 : w;
+    poisson.set(pw.p, zweite ? V(0, 0, -1) : V(.2, 0, -1), { walk: pw.walk, phase: pw.phase, rot: ss((t - Wt(167)) / .4), schweiss: .8, mund: { art: 'smile', smile: -.4 }, augen: t > Wt(167) && !zweite ? 'zu' : 'normal', look: zweite ? [-.5, .2] : [.6, 0], armV: t > Wt(167) && t < Wt(171) ? [2.4, -2.6] : [.4, -.2], armH: [.3, -.2], tilt: .1 });
+    gend.set(V(7.3, GW, -35.6), V(-1, 0, .3), { armV: [.3, -.1], armH: [.3, -.1], look: [-.4, 0], mund: { art: 'smile', smile: .2 }, bart: 'schnurr' }, .95);
+    P(() => { if (t > Wt(167)) pop('EMBARRASSED', 540, 330, t, Wt(167), { px: 110, farbe: '#ff9ab0', dauer: 1.6, steig: 4 }); if (t > Wt(169)) stempelPop('NO POLICE', 540, 520, t, Wt(170), { px: 110, dauer: 1.3 }); });
+  } else if (t < S.s19) {
+    // einen Monat später: Lustig versucht es noch einmal
+    stimmung('salon');
+    const u = (t - S.s18) / (S.s19 - S.s18);
+    const pos = V(81.75, 1.8, 4.9).lerp(V(81.75, 1.65, 4.1), sm(u)); kamera(pos, V(81.75, 1.2, -.9), 50, .003);
+    const neu = [volk[2], hd[3], volk[5], hd[1]];
+    neu.forEach((f, i) => f.set(V(SX[i + 1], 0, SZ), V(0, 0, 1), { sitzAuf: SITZ_S, look: [.7, .1], armV: [1.0, -1.4], armH: [.8, -1.2], mund: { art: 'smile', smile: .3 }, hut: f.typ === 'pariser' ? 'melone' : undefined, hutFarbe: i % 2 ? '#5a4030' : '#3a3a40' }, .97));
+    lustig.set(V(82.75, 0, -.3), V(-1, 0, -.2), { hut: 'zylinder', armV: [2.5 + Math.sin(t * 4) * .1, .1], handV: 'fuenf', armH: [.4, -.2], mund: { art: 'grinsen' }, look: [-.5, .1], halb: .2 });
+    P(() => { box2('1 MONTH LATER', ss((t - Wt(175)) / .2) * (1 - ss((t - Wt(179)) / .2)), 540, 340, '#3a2a4a', 84);
+      if (t > Wt(188)) stempelPop('AGAIN?!', 540, 380, t, Wt(188), { px: 150, dauer: 1.2 }); });
+  } else if (t < S.s20) {
+    // diesmal geht ein Händler zur Polizei – Lustig flieht
+    const k2 = Wt(197) - .1, p = BLV.polizei;
+    if (t < k2) {
+      const u = (t - S.s19) / (k2 - S.s19);
+      const pos = V(3.2, 1.7, -31.0).lerp(V(3.8, 1.65, -32.0), sm(u)); kamera(pos, V(7.3, 1.5, -34.5), 46, .003);
+      const w = geh(V(4.2, 0, -30.6), V(6.6, 0, -33.8), t, S.s19, 1.6);
+      hd[0].set(w.p, V(.6, 0, -1), { walk: w.walk * 1.4, phase: w.phase * 1.4, armV: w.fertig ? [2.0, -.3] : [.8 + Math.sin(w.phase * 1.4) * .5, -.4], handV: w.fertig ? 'finger' : undefined, armH: [.8 - Math.sin(w.phase * 1.4) * .5, -.4], mund: { art: 'schrei', auf: .5 }, augen: 'gross', look: [.6, 0], wut: .6 });
+      const pfiff = t > Wt(196) - .1;
+      gend.set(V(7.3, GW, -35.4), V(-1, 0, .4), { armV: pfiff ? [2.6, -2.55] : [.3, -.1], itemV: pfiff ? 'pfeife' : null, armH: [.3, -.1], look: [-.5, 0], augen: pfiff ? 'gross' : 'normal', rot: pfiff ? .5 : 0, mund: { art: pfiff ? 'o' : 'smile', auf: .2, smile: -.2 } });
+      P(() => { if (t > Wt(196)) pop('TWEEET!', ...proj(V(6.6, 2.7, -35.4)), t, Wt(196), { px: 110, farbe: '#fff', dauer: 1, steig: 20, wackel: true }); });
+    } else {
+      const d = t - k2;
+      const w = geh(V(-1.5, 0, -24), V(1.0, 0, -9.5), t, k2, 1.6);
+      const pos = V(1.8, 1.0, -6.5); kamera(pos, V(0, 1.3, -18), 52, .0015, pos.distanceTo(w.p));
+      lustig.set(w.p, V(.2, 0, 1), { walk: 1.5, phase: d * 13, hut: d < .5 ? 'melone' : false, armV: [1.4 + Math.sin(d * 13) * .7, -1.0], armH: [1.4 - Math.sin(d * 13) * .7, -1.0], itemV: 'kofferZu', mund: { art: 'grinsen' }, look: [.3, 0], lean: .2, bob: -Math.abs(Math.sin(d * 13)) * 10 });
+      const gp = geh(V(-2.4, 0, -30), V(-1, 0, -19), t, k2 + .2, 1.6);
+      gend.set(gp.p, V(.1, 0, 1), { walk: 1.4, phase: d * 12, armV: [2.6, -2.55], itemV: 'pfeife', armH: [1.2, -.8], mund: { art: 'o', auf: .3 }, rot: .6 }, .95);
+      P(() => { speedlines(t, .9); pop('ESCAPED!', 540, 360, t, Wt(199), { px: 140, dauer: 1.2, steig: 4 }); });
+    }
+  } else {
+    // Schluss: Abend, der Turm steht noch – und Lustig besaß nie eine einzige Schraube
+    stimmung('abend');
+    const d = t - S.s20, u = d / (S.END - S.s20);
+    const pos = bahn([V(1.4, 1.2, -37.5), V(1.2, 4, -30), V(.8, 9, -18)], sm(u)); kamera(pos, V(0, lerp(6, 34, sm(u)), -135), lerp(44, 50, sm(u)), .0008, 90);
+    const lp = V(1.1, 0, -43.0);
+    lustig.set(lp, V(0, 0, -1), { hut: 'melone', armV: [.3, -.2], armH: [.3, -.2], silhouette: '#1a1018', keinBlob: true });
+    P(() => { if (t > Wt(204)) pop('STILL STANDING', 540, 330, t, Wt(204), { px: 110, farbe: '#fff', dauer: 1.6, steig: 4 });
+      if (t > Wt(213)) { schraube(540, 820, 1.1, t, Wt(215) - .2); pop('BOLTS OWNED: 0', 540, 560, t, Wt(215), { px: 100, dauer: 3, steig: 0 }); } });
+    fade = ss((t - (S.END - .7)) / .6); vig = .55;
+  }
+  if (t < S.s4 || t >= S.s5) PA.MP.turm.map = TURM_MAP;
+
+  PA.updateDampf(t, dampf);
+  if (shake) { cam.position.x += Math.sin(t * 91) * shake; cam.position.y += Math.cos(t * 77) * shake; cam.updateMatrixWorld(); }
+  const fokus = cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(8));
+  sun.target.position.copy(fokus); sun.position.copy(fokus).addScaledVector(SDIR, 90);
+  grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = flash; grade.uniforms.uRot.value = rotv; grade.uniforms.uFade.value = fade; grade.uniforms.uVig.value = vig; grade.uniforms.uSepia.value = sepia;
+  composer.render();
+  for (const f of LATER) f();
+  untertitel(t);
+};
+const TURM_MAP = PA.MP.turm.map;
+await document.fonts.load('900 100px Inter');
+window.renderAt(0);
+window.ready = true;
+</script></body></html>

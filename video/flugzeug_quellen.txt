@@ -1,0 +1,14 @@
+Quellen für echtes Bildmaterial im Video "What if your plane was about to explode?"
+
+Satellitenbild (Gelände-Textur), Inntal bei Inzing / Tirol, 8. August 2025:
+  Contains modified Copernicus Sentinel data [2025]
+
+Höhenmodell (Berge und Tal):
+  Copernicus DEM GLO-30 – © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018,
+  provided under COPERNICUS by the European Union and ESA
+
+Himmel-Panoramafoto: "Kloofendal 48d Partly Cloudy (Pure Sky)" von Poly Haven (polyhaven.com), CC0
+Fototexturen (Leder, Teppich, Gras): Poly Haven, CC0
+
+Vorschlag für die Videobeschreibung:
+  Terrain: Contains modified Copernicus Sentinel data 2025 / Copernicus DEM GLO-30 (ESA, EU)

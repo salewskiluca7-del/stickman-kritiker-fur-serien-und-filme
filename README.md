@@ -1,1 +1,39 @@
 # stickman-kritiker-fur-serien-und-filme
+
+Quellcode für animierte 9:16-Kurzvideos mit Strichmännchen: Film- und Serienkritiken, Geschichten, Fakten und Werbeclips. Alles ist programmiert (Three.js-Welten, Canvas-Figuren, eigener Ton), ohne KI-Videogeneratoren.
+
+## Aufbau
+
+- `video/<projekt>/` – ein Ordner pro Video. Die Kritiker-Serie: `kritiker` (Figur), `cube` (9/10), `doomsday` (6/10). Neueste Werbung: `ahead`.
+- `stimme/` – Skripte für die frühere deutsche Erzählstimme, ohne Aufnahmen.
+
+Die neueren Projekte enthalten:
+
+| Datei | Inhalt |
+|---|---|
+| `skript.txt` | Sprechertext mit Marken `{n}` |
+| `leute.js`, `stick.js` | Figuren |
+| `sets.js` | Kulissen |
+| `szenen.js` | Kamera, Handlung, Effekte |
+| `bauSfx.py` | Musik und Geräusche |
+| `zeit.json`, `woerter.json` | Zeitpunkte der Wörter |
+
+Sie bauen auf Dateien aus `../doom4` auf, deshalb die Ordner nicht einzeln verschieben.
+
+## Einrichten
+
+Nötig sind Node mit Playwright/Chromium, ffmpeg und Python. `./einrichten.sh` installiert three.js. Für den Ton erwarten die Skripte Python-Umgebungen unter `/home/user/kok-env` (Kokoro), `/home/user/tts-env` (numpy, soundfile) und `/home/user/asr-env` (faster-whisper). Einige Skripte enthalten feste Pfade auf `/home/user/stickman-kritiker-fur-serien-und-filme`.
+
+## Ein Video bauen
+
+    cd video/ahead
+    python3 bauText.py && ./stimme.sh 1.14     # Stimme und Wortzeiten
+    python3 zus.py && python3 bau.py           # Welt und Szenen zusammensetzen
+    python3 bauSfx.py && /home/user/tts-env/bin/python sfx.py stimme_final.wav mix.wav
+    ./film.sh 64.11 ahead_werbung.mp4          # Dauer in Sekunden, Ausgabedatei
+
+## Nicht enthalten
+
+Fertige Videos, Tonspuren, Einzelbilder, installierte Pakete, Stimmaufnahmen und fremde Downloads (3D-Modelle und Original-Panoramen für `flug`).
+
+Bildquellen für `flug` stehen in `video/flugzeug_quellen.txt`. Produktbilder und Marken in den Werbeprojekten gehören den jeweiligen Herstellern.

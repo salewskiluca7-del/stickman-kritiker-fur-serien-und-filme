@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:1080px;height:1920px}</style>
+</head><body><canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// 2D-Strichmännchen-Stiltest: eigene Figur, eigener Raum, Kamera als 2D-Transformation
+const C = document.getElementById('c'), g = C.getContext('2d');
+const W = 1080, H = 1920, OL = '#1d1b2e';
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => clamp((t - a) / (b - a)), sm = k => k * k * (3 - 2 * k), smr = k => k * k * k * (k * (k * 6 - 15) + 10);
+const R = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+// Werte mit weichen Übergängen: stp(t, start, [[zeit, wert, dauer], ...])
+const stp = (t, v0, ks) => { let v = v0, prev = v0; for (const [t0, val, d = .35] of ks) { v += (val - prev) * smr(seg(t, t0, t0 + d)); prev = val; } return v; };
+const blinzel = (t, ts) => Math.max(0, ...ts.map(b => { const k = (t - b) / .16; return k > 0 && k < 1 ? Math.sin(k * Math.PI) : 0; }));
+let Z = null, WORTE = [];
+
+// ---------- Zeichenhelfer ----------
+function pfad(pts, close = true) { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); if (close) g.closePath(); }
+function fs(fill, lw = 7, col = OL) { if (fill) { g.fillStyle = fill; g.fill(); } if (lw) { g.lineWidth = lw; g.strokeStyle = col; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); } }
+function ell(x, y, rx, ry, fill, lw = 7, rot = 0) { g.beginPath(); g.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), rot, 0, Math.PI * 2); fs(fill, lw); }
+function linie(a, b, lw, col = OL) { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineWidth = lw; g.strokeStyle = col; g.lineCap = 'round'; g.stroke(); }
+
+// ---------- Raum (Fluchtpunkt-Perspektive) ----------
+const VP = [800, 980], A = [330, 560], B = [1270, 560], CC = [1270, 1330], D = [330, 1330];
+const ext = (p, k) => [VP[0] + (p[0] - VP[0]) * k, VP[1] + (p[1] - VP[1]) * k];
+const LW = (k, v) => { const a = ext(A, k), d = ext(D, k); return [lerp(a[0], d[0], v), lerp(a[1], d[1], v)]; };
+const RW = (k, v) => { const a = ext(B, k), d = ext(CC, k); return [lerp(a[0], d[0], v), lerp(a[1], d[1], v)]; };
+const K = 4.2;
+const WAENDE = {
+  links: [A, D, ext(D, K), ext(A, K)], hinten: [A, B, CC, D], rechts: [B, CC, ext(CC, K), ext(B, K)],
+};
+
+function raum(t, o = {}) {
+  // Decke
+  pfad([A, B, ext(B, K), ext(A, K)]); fs('#958a76', 0);
+  // Boden mit Fliesen
+  pfad([D, CC, ext(CC, K), ext(D, K)]); fs('#8f8aa8', 0);
+  g.save(); pfad([D, CC, ext(CC, K), ext(D, K)]); g.clip();
+  for (let i = 0; i <= 12; i++) { const x = lerp(D[0], CC[0], i / 12); linie([x, D[1]], ext([x, D[1]], K), 3, 'rgba(60,55,90,.35)'); }
+  for (let k = 1; k < K; k *= 1.16) linie(ext(D, k), ext(CC, k), 3, 'rgba(60,55,90,.35)');
+  g.restore();
+  // Seitenwände
+  pfad(WAENDE.links); fs('#c2ad86', 0);
+  pfad(WAENDE.rechts); fs('#c9b58d', 0);
+  // Rückwand mit Tapetenstreifen, Flecken, Lüftung
+  pfad(WAENDE.hinten); fs('#d8c59c', 0);
+  g.save(); pfad(WAENDE.hinten); g.clip();
+  for (let x = 350; x < 1270; x += 46) { g.fillStyle = 'rgba(160,130,80,.10)'; g.fillRect(x, 560, 18, 770); }
+  ell(520, 760, 70, 45, 'rgba(120,90,50,.10)', 0); ell(1150, 1180, 90, 60, 'rgba(120,90,50,.10)', 0);
+  g.fillStyle = '#b39c74'; g.fillRect(330, 1296, 940, 34);
+  g.restore();
+  // Riss
+  g.beginPath(); g.moveTo(620, 560); g.lineTo(640, 620); g.lineTo(628, 660); g.lineTo(652, 720); g.lineWidth = 3; g.strokeStyle = 'rgba(40,30,30,.5)'; g.stroke();
+  // Lüftungsgitter (Teil 1: Gas)
+  pfad([[1080, 620], [1200, 620], [1200, 700], [1080, 700]]); fs('#8d8f8f', 6);
+  for (let i = 0; i < 4; i++) linie([1092, 636 + i * 17], [1188, 636 + i * 17], 5, '#4a4c50');
+  // Strichliste an der linken Wand
+  g.save(); pfad(WAENDE.links); g.clip();
+  let n = 0;
+  for (let r = 0; r < 7; r++) for (let gi = 0; gi < 5; gi++) {
+    if (r === 6 && gi > 2) continue;
+    const k0 = 1.04 + gi * .115, v0 = .22 + r * .075;
+    const anz = r === 6 && gi === 2 ? 3 : 4;
+    for (let j = 0; j < anz; j++) {
+      const k = k0 + j * .02 + (R(n) - .5) * .004, a = LW(k, v0 + (R(n + 9) - .5) * .008), b = LW(k + (R(n + 3) - .5) * .006, v0 + .052);
+      linie(a, b, 4.5 * k, 'rgba(45,35,40,.82)'); n++;
+    }
+    if (anz === 4) linie(LW(k0 - .012, v0 + .046), LW(k0 + .075, v0 + .006), 4.5 * k0, 'rgba(45,35,40,.82)');
+  }
+  g.restore();
+  // Tür an der rechten Wand mit Klappe
+  const t1 = RW(1.32, .2), t2 = RW(1.82, .2), t3 = RW(1.82, 1), t4 = RW(1.32, 1);
+  pfad([t1, t2, t3, t4]); fs('#7c97a0', 7);
+  const k1 = RW(1.45, .6), k2 = RW(1.68, .6), k3 = RW(1.68, .68), k4 = RW(1.45, .68);
+  pfad([k1, k2, k3, k4]); fs('#5f777f', 5);
+  ell(...RW(1.74, .62), 12, 16, '#c9a24a', 5);
+  for (const v of [.3, .9]) linie(RW(1.34, v), RW(1.8, v), 4, 'rgba(30,40,50,.25)');
+  // Kanten
+  for (const [p, q] of [[A, B], [B, CC], [CC, D], [D, A]]) linie(p, q, 6);
+  for (const p of [A, B, CC, D]) linie(p, ext(p, K), 6);
+  // Leuchtwirkung der Wände (Zählen)
+  if (o.puls) for (const [name, k] of o.puls) if (k > 0) {
+    if (name === 'vier') continue;
+    pfad(WAENDE[name]); fs(`rgba(255,250,220,${.28 * k})`, 16 * k, `rgba(255,255,255,${k})`);
+  }
+  // Glühbirne
+  linie([800, 300], [800, 640], 5);
+  pfad([[786, 636], [814, 636], [812, 660], [788, 660]]); fs('#777', 5);
+  ell(800, 688, 28, 32, '#fff3b8', 6);
+}
+
+function leuchten(t) {
+  const fl = 1 + .04 * Math.sin(t * 23) * Math.sin(t * 7.3);
+  const gr = g.createRadialGradient(800, 690, 10, 800, 690, 900);
+  gr.addColorStop(0, `rgba(255,236,170,${.55 * fl})`); gr.addColorStop(.12, `rgba(255,225,150,${.22 * fl})`); gr.addColorStop(1, 'rgba(255,220,150,0)');
+  g.save(); g.globalCompositeOperation = 'screen'; g.fillStyle = gr; g.fillRect(-1500, -800, 4500, 4500); g.restore();
+  // Staub im Licht
+  for (let i = 0; i < 36; i++) {
+    const x = 800 + (R(i) - .5) * 700 + Math.sin(t * .4 + i) * 25, y = 600 + ((R(i + 40) * 900 + t * (8 + R(i + 7) * 10)) % 900);
+    ell(x, y, 2.5 + R(i + 3) * 2, 2.5 + R(i + 3) * 2, `rgba(255,245,210,${.25 + .3 * R(i + 5)})`, 0);
+  }
+}
+
+function bett(t, dip = 0) {
+  // Beine, Rahmen, Matratze, Decke, Kissen
+  for (const x of [372, 808]) { g.fillStyle = '#4b3326'; pfad([[x - 8, 1480], [x + 8, 1480], [x + 8, 1525], [x - 8, 1525]]); fs('#5a3e2e', 5); }
+  pfad([[352, 1440], [838, 1440], [838, 1490], [352, 1490]]); fs('#7a5238', 7);
+  const top = 1395 + dip;
+  g.beginPath(); g.moveTo(360, top); g.quadraticCurveTo(595, top + dip * .8, 830, top); g.lineTo(800, 1335); g.lineTo(372, 1335); g.closePath(); fs('#e6e2d8', 7);
+  g.beginPath(); g.moveTo(360, top); g.quadraticCurveTo(595, top + dip * .8, 830, top); g.lineTo(830, 1442); g.lineTo(360, 1442); g.closePath(); fs('#d6d1c4', 7);
+  // Decke (weinrot) über der rechten Seite
+  g.beginPath(); g.moveTo(560, 1340); g.lineTo(798, 1336); g.lineTo(832, top - 2); g.lineTo(840, 1452); g.quadraticCurveTo(700, 1470, 610, 1446); g.quadraticCurveTo(590, 1400, 560, 1340); fs('#9b4a4f', 7);
+  for (const [a, b] of [[[640, 1360], [700, 1440]], [[720, 1350], [770, 1440]]]) linie(a, b, 4, 'rgba(60,20,30,.45)');
+  ell(440, 1356, 66, 26, '#f4f1ea', 7, -.05);
+}
+
+function fernseher(t) {
+  // Hocker
+  for (const x of [1072, 1208]) linie([x, 1250], [x + (x < 1140 ? -8 : 8), 1332], 9, '#5a3e2e');
+  pfad([[1050, 1240], [1230, 1240], [1230, 1262], [1050, 1262]]); fs('#7a5238', 6);
+  // Antenne
+  linie([1140, 1080], [1090, 990], 5); linie([1140, 1080], [1200, 1000], 5); ell(1090, 990, 7, 7, '#999', 4); ell(1200, 1000, 7, 7, '#999', 4);
+  // Gehäuse mit Seite
+  pfad([[1240, 1080], [1262, 1092], [1262, 1236], [1240, 1244]]); fs('#4c4a52', 6);
+  pfad([[1040, 1080], [1240, 1080], [1240, 1244], [1040, 1244]]); fs('#5e5b66', 7);
+  ell(1222, 1205, 8, 8, '#2b2a30', 3); ell(1222, 1180, 8, 8, '#2b2a30', 3);
+  // Bildschirm
+  const sx = 1060, sy = 1100, sw = 142, sh = 126;
+  g.save(); g.beginPath(); g.roundRect(sx, sy, sw, sh, 18); g.clip();
+  const bild = t > 11.05 && !(t > 11.5 && t < 11.58);
+  if (bild) {
+    // Ein Blick nach draußen: Himmel, Sonne, Hügel, Baum
+    g.fillStyle = '#7ec8f2'; g.fillRect(sx, sy, sw, sh);
+    ell(sx + 110, sy + 30, 16, 16, '#ffd84a', 4);
+    g.beginPath(); g.moveTo(sx - 10, sy + 100); g.quadraticCurveTo(sx + 60, sy + 62, sx + 160, sy + 96); g.lineTo(sx + 160, sy + 140); g.lineTo(sx - 10, sy + 140); fs('#6cc35a', 4);
+    linie([sx + 42, sy + 92], [sx + 42, sy + 70], 7, '#6b4a2e'); ell(sx + 42, sy + 58, 20, 18, '#3f9e45', 4);
+    for (let y = sy; y < sy + sh; y += 6) { g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(sx, y, sw, 2); }
+  } else {
+    for (let y = 0; y < sh; y += 7) for (let x = 0; x < sw; x += 7) { const v = R(x * 13 + y * 7 + Math.floor(t * 30) * 101) * 200 + 40; g.fillStyle = `rgb(${v * .8},${v * .9},${v})`; g.fillRect(sx + x, sy + y, 7, 7); }
+  }
+  g.restore();
+  g.beginPath(); g.roundRect(sx, sy, sw, sh, 18); fs(null, 7);
+  ell(sx + 30, sy + 22, 18, 8, 'rgba(255,255,255,.35)', 0, -.4);
+}
+
+// ---------- Figur ----------
+// o: x, y (Füße), s, h (Hüfthöhe), sq (Stauchung), atem, kipp, blick, blickY, laune, braue, zu (Lidschluss), haende {'-1':[x,y], '1':[x,y]} lokal zu den Füßen
+const HAUT = '#f2d6b6', HAUT2 = '#dfb791', HOODIE = '#86a886', HOODIE2 = '#6c8d6c', HOSE = '#4a4e6b', HAAR = '#3a2a24';
+const BRAUEN = { normal: [0, -4], traurig: [-16, 8], hoch: [-20, -14], wow: [-28, -24], boese: [14, -10] };
+function figur(o) {
+  const h = o.h ?? 200, sq = o.sq || 0, atem = o.atem || 0, kipp = o.kipp || 0;
+  g.save(); g.translate(o.x, o.y); g.scale(o.s || 1, o.s || 1);
+  ell(0, 2, 160 * (1 + sq * .2), 22, 'rgba(30,20,50,.22)', 0);
+  const bw = 140 * (1 + sq * .14), bh = 180 * (1 - sq * .13) * (1 + atem * .012);
+  const by = -h - bh + 8;
+  // Beine
+  for (const sd of [-1, 1]) {
+    const hip = [sd * 50, -h + 10], fuss = [sd * 60, -16];
+    const b = Math.sqrt(Math.max(0, 105 * 105 - (h / 2) ** 2)) * .9;
+    const knie = [(hip[0] + fuss[0]) / 2 + sd * b * 1.6, (hip[1] + fuss[1]) / 2];
+    for (const [lw, col] of [[30, OL], [16, HOSE]]) { g.beginPath(); g.moveTo(...hip); g.quadraticCurveTo(...knie, ...fuss); g.lineWidth = lw; g.strokeStyle = col; g.lineCap = 'round'; g.stroke(); }
+    ell(sd * 74, -12, 40, 19, '#dcd6ca', 7);
+  }
+  // Körper (Bohne) mit Kapuzenpulli
+  g.save(); g.translate(0, by); g.rotate(kipp * .5);
+  ell(0, -bh * .86, bw * .74, 58, HOODIE2, 7);                       // Kapuze hinten
+  const bohne = () => { g.beginPath(); g.moveTo(0, -bh); g.bezierCurveTo(bw * .9, -bh, bw * 1.05, bh * .2, bw * .86, bh * .74); g.bezierCurveTo(bw * .6, bh * 1.06, -bw * .6, bh * 1.06, -bw * .86, bh * .74); g.bezierCurveTo(-bw * 1.05, bh * .2, -bw * .9, -bh, 0, -bh); };
+  bohne(); fs(HOODIE, 0);
+  g.save(); bohne(); g.clip(); ell(bw * .55, bh * .25, bw * .7, bh * 1.2, HOODIE2, 0); ell(-bw * .25, -bh * .35, bw * .5, bh * .5, 'rgba(255,255,255,.10)', 0); g.restore();
+  bohne(); fs(null, 8);
+  // Bauchtasche, Kordeln, Flicken
+  g.beginPath(); g.moveTo(-bw * .5, bh * .3); g.lineTo(bw * .5, bh * .3); g.lineTo(bw * .62, bh * .72); g.quadraticCurveTo(0, bh * .8, -bw * .62, bh * .72); g.closePath(); fs(HOODIE2, 5);
+  for (const sd of [-1, 1]) { linie([sd * 22, -bh * .8], [sd * 26 + Math.sin(atem) * 2, -bh * .25], 5, '#e9e2d0'); ell(sd * 26, -bh * .22, 5, 9, '#c9c1ad', 3); }
+  pfad([[-bw * .78, -bh * .05], [-bw * .48, -bh * .08], [-bw * .46, bh * .16], [-bw * .76, bh * .18]]); fs('#b98d5c', 4);
+  g.setLineDash([6, 6]); pfad([[-bw * .74, -bh * .02], [-bw * .52, -bh * .04], [-bw * .5, bh * .12], [-bw * .72, bh * .14]]); fs(null, 2, '#6b4a2e'); g.setLineDash([]);
+  g.restore();
+  // Arme (Gummischlauch-Stil, Ärmel)
+  for (const sd of [-1, 1]) {
+    const sh = [sd * bw * .76, by - bh * .42], hd = (o.haende && o.haende[sd]) || [sd * bw * 1.0, by + bh * .55];
+    const dx = hd[0] - sh[0], dy = hd[1] - sh[1], L = Math.hypot(dx, dy) || 1;
+    const bend = Math.max(0, 230 - L) * .5 * sd + sd * 14;
+    const cp = [(sh[0] + hd[0]) / 2 + (dy / L) * bend, (sh[1] + hd[1]) / 2 - (dx / L) * bend * sd * sd];
+    for (const [lw, col] of [[32, OL], [18, HOODIE]]) { g.beginPath(); g.moveTo(...sh); g.quadraticCurveTo(...cp, ...hd); g.lineWidth = lw; g.strokeStyle = col; g.lineCap = 'round'; g.stroke(); }
+    ell(hd[0], hd[1], 27, 27, HAUT, 7);
+  }
+  // Kopf
+  const r = 148, lx = o.blick || 0, ly = o.blickY || 0, fx = lx * 40, fy = ly * 24;
+  g.save(); g.translate(Math.sin(kipp) * 60, by - bh - 92); g.rotate(kipp);
+  for (const sd of [-1, 1]) ell(sd * (r - 6) - lx * 14, 12 + fy * .4, 28, 34, HAUT, 7);
+  ell(0, 0, r, r, HAUT, 0);
+  g.save(); g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.clip();
+  ell(48 - lx * 30, 40, r, r, HAUT2, 0); ell(-14 + lx * 10, -18, r * .95, r * .95, HAUT, 0);
+  for (let i = 0; i < 70; i++) { const a = .35 + R(i) * 2.45, rr = r * (.62 + R(i + 99) * .3); ell(Math.cos(a) * rr + fx * .6, Math.sin(a) * rr + 10, 2.6, 2.6, 'rgba(70,45,40,.30)', 0); }
+  g.restore();
+  ell(0, 0, r, r, null, 8);
+  // Haare (zottelig, Pony folgt dem Blick)
+  g.beginPath();
+  for (let i = 0; i <= 16; i++) { const a = Math.PI * (1.02 + i / 16 * .98), rr = r + 14 + (i % 2 ? 22 : 0) * (.6 + R(i + 5) * .6); const p = [Math.cos(a) * rr, Math.sin(a) * rr]; i ? g.lineTo(...p) : g.moveTo(...p); }
+  for (let i = 0; i <= 8; i++) { const x = lerp(r * .98, -r * .98, i / 8), y = -r * .36 + (i % 2 ? -28 : 6) + Math.abs(x) * .18 * (Math.abs(x) > r * .7 ? 2.2 : 0); g.lineTo(x + fx * .55 * (1 - Math.abs(x) / r), y); }
+  g.closePath(); fs(HAAR, 7);
+  for (const [a, b] of [[[-60, -120], [-20, -95]], [[30, -128], [70, -100]]]) linie([a[0] + fx * .3, a[1]], [b[0] + fx * .3, b[1]], 5, '#5a4338');
+  // Gesicht
+  const zu = clamp(o.zu || 0), laune = o.laune || 'normal', br = BRAUEN[o.braue || 'normal'];
+  for (const sd of [-1, 1]) {
+    const ex = fx + sd * 54, ey = fy - 14;
+    ell(ex + sd * 18, ey + 54, 30, 14, 'rgba(240,120,120,.22)', 0);
+    g.beginPath(); g.arc(ex, ey + 38, 24, .25 * Math.PI, .75 * Math.PI); g.lineWidth = 3.5; g.strokeStyle = 'rgba(130,80,90,.4)'; g.stroke();
+    const ry = 38 * (1 - zu) * (laune === 'wow' ? 1.12 : 1);
+    if (ry > 5) {
+      ell(ex, ey, 31, ry, '#fff', 6);
+      g.save(); g.beginPath(); g.ellipse(ex, ey, 31, ry, 0, 0, Math.PI * 2); g.clip();
+      ell(ex + lx * 12, ey + ly * 13, laune === 'wow' ? 13 : 16, laune === 'wow' ? 13 : 16, OL, 0); ell(ex + lx * 12 - 5, ey + ly * 13 - 6, 5, 5, '#fff', 0);
+      g.restore();
+    } else { g.beginPath(); g.moveTo(ex - 30, ey); g.quadraticCurveTo(ex, ey + 14, ex + 30, ey); fs(null, 6); }
+    const iy = ey - 62 + br[0], oy = ey - 58 + br[1];
+    g.beginPath(); g.moveTo(ex - sd * 20, iy); g.quadraticCurveTo(ex + sd * 10, Math.min(iy, oy) - 10, ex + sd * 40, oy); g.lineWidth = 11; g.strokeStyle = HAAR; g.lineCap = 'round'; g.stroke();
+  }
+  g.beginPath(); g.moveTo(fx + 4, fy + 10); g.quadraticCurveTo(fx + 26, fy + 28, fx + 4, fy + 40); fs(null, 6);
+  const mx = fx, my = fy + 74;
+  if (laune === 'traurig') { g.beginPath(); g.moveTo(mx - 30, my + 8); g.quadraticCurveTo(mx, my - 14, mx + 30, my + 8); fs(null, 7); }
+  else if (laune === 'laecheln') { g.beginPath(); g.moveTo(mx - 34, my - 4); g.quadraticCurveTo(mx, my + 26, mx + 34, my - 4); fs(null, 7); }
+  else if (laune === 'grinsen') {
+    g.save(); g.beginPath(); g.moveTo(mx - 44, my - 10); g.lineTo(mx + 44, my - 10); g.quadraticCurveTo(mx, my + 66, mx - 44, my - 10); g.closePath(); fs('#5a1f2a', 0); g.clip();
+    ell(mx, my + 34, 28, 16, '#e0596a', 0); g.fillStyle = '#fff'; g.fillRect(mx - 44, my - 10, 88, 12); g.restore();
+    g.beginPath(); g.moveTo(mx - 44, my - 10); g.lineTo(mx + 44, my - 10); g.quadraticCurveTo(mx, my + 66, mx - 44, my - 10); g.closePath(); fs(null, 7);
+  }
+  else if (laune === 'oh') ell(mx, my + 4, 15, 19, '#5a1f2a', 6);
+  else if (laune === 'wow') { ell(mx, my + 8, 27, 36, '#5a1f2a', 7); g.save(); g.beginPath(); g.ellipse(mx, my + 8, 27, 36, 0, 0, Math.PI * 2); g.clip(); ell(mx, my + 36, 20, 14, '#e0596a', 0); g.restore(); }
+  else { g.beginPath(); g.moveTo(mx - 24, my); g.quadraticCurveTo(mx, my + 5, mx + 24, my); fs(null, 7); }
+  g.restore();
+  g.restore();
+}
+
+// ---------- Untertitel Wort für Wort ----------
+function untertitel(t) {
+  let akt = null;
+  for (const w of WORTE) if (t >= w.s - .03 && t < w.bis) akt = w;
+  if (!akt) return;
+  const k = clamp((t - akt.s + .03) / .14), sc = k < 1 ? lerp(.72, 1.1, sm(k)) : 1 + .1 * Math.max(0, 1 - (t - akt.s - .11) / .08);
+  g.save(); g.translate(540, 1330); g.scale(sc, sc);
+  g.font = '900 104px Inter'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 18; g.shadowOffsetY = 8;
+  g.lineWidth = 20; g.strokeStyle = '#111'; g.lineJoin = 'round'; g.strokeText(akt.txt, 0, 0);
+  g.shadowColor = 'transparent'; g.fillStyle = '#fff'; g.fillText(akt.txt, 0, 0);
+  g.restore();
+}
+
+// ---------- Ablauf ----------
+const bz = (a, b, c, d, k) => { const u = 1 - k; return u * u * u * a + 3 * u * u * k * b + 3 * u * k * k * c + k * k * k * d; };
+function kamera(cx, cy, z, rot = 0) { g.setTransform(1, 0, 0, 1, 0, 0); g.translate(540, 960); g.rotate(rot); g.scale(z, z); g.translate(-cx, -cy); }
+const punch = (t, ts) => 1 + .07 * (1 - smr(seg(t, ts, ts + .3)));
+const SCHNITTE = [6.62, 8.62, 9.62, 10.68];
+
+window.renderAt = t => {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  const atem = Math.sin(t * 2.3), wandPuls = [];
+  let tv = false, blau = 0;
+  if (t < SCHNITTE[0]) {
+    // HOOK: an der Strichliste entlang, dann ein weicher Bogen zu seinem Gesicht
+    const k = smr(seg(t, 0, 4.6)), push = seg(t, 4.6, 6.62) * .07;
+    kamera(bz(170, 330, 520, 600, k), bz(860, 850, 1010, 950, k), bz(2.2, 2.05, 1.75, 1.92, k) + push);
+    raum(t); bett(t);
+    const blick = stp(t, -.85, [[2.4, .15, .45], [3.6, 0, .4], [4.9, .9, .45]]), blickY = stp(t, -.1, [[2.4, -.55, .45], [3.6, 0, .4], [4.9, -.05, .45]]);
+    const lehn = smr(seg(t, 5.55, 6.1));
+    figur({ x: 600 + lehn * 8, y: 1560, h: 160, atem, kipp: stp(t, -.05, [[3.6, 0], [4.9, .07, .5]]) + lehn * .03, blick, blickY,
+      laune: t < 3.6 ? 'traurig' : t < 4.95 ? 'normal' : 'laecheln', braue: t < 3.6 ? 'traurig' : t < 4.95 ? 'normal' : 'hoch',
+      zu: blinzel(t, [1.6, 3.35, 4.7]), haende: { '-1': [-112, -92], '1': [112 + lehn * 6, -92] } });
+    leuchten(t);
+  } else if (t < SCHNITTE[1]) {
+    // „Du kennst nur diesen Raum.“ – Totale
+    const k = smr(seg(t, SCHNITTE[0], SCHNITTE[1]));
+    kamera(800, lerp(1240, 1215, k), lerp(.8, .88, k) * punch(t, SCHNITTE[0]));
+    raum(t); bett(t); fernseher(t); ell(800, 1650, 260, 60, '#6f9a9a', 7);
+    const zuck = smr(seg(t, 7.72, 8.0)), sq = .35 * Math.exp(-(t - SCHNITTE[0]) * 9) * Math.cos((t - SCHNITTE[0]) * 18);
+    figur({ x: 800, y: 1660, h: 200, sq, atem, blick: stp(t, 0, [[6.75, -.85, .3], [7.25, .85, .35], [7.7, 0, .3]]), blickY: -.05,
+      kipp: stp(t, 0, [[6.75, -.06, .3], [7.25, .06, .35], [7.7, 0, .3]]), laune: t < 7.7 ? 'normal' : 'traurig', braue: t < 7.7 ? 'normal' : 'hoch',
+      zu: blinzel(t, [7.05]), haende: { '-1': [lerp(-140, -270, zuck), lerp(-150, -470, zuck)], '1': [lerp(140, 270, zuck), lerp(-150, -470, zuck)] } });
+    leuchten(t);
+  } else if (t < SCHNITTE[2]) {
+    // „Vier Wände.“ – zählt die Wände, die vierte ist der Bildschirm
+    const k = smr(seg(t, SCHNITTE[1], SCHNITTE[2]));
+    kamera(800, 1150, lerp(.74, .8, k) * punch(t, SCHNITTE[1]), lerp(-.035, .035, k));
+    const tz = [8.76, 8.98, 9.2, 9.4], namen = ['links', 'hinten', 'rechts', 'vier'];
+    const pk = tz.map(z => t >= z ? Math.exp(-(t - z) * 5) : 0);
+    raum(t, { puls: namen.map((n, i) => [n, pk[i]]) }); bett(t); fernseher(t); ell(800, 1650, 260, 60, '#6f9a9a', 7);
+    const ziel = t < 8.98 ? 0 : t < 9.2 ? 1 : t < 9.4 ? 2 : 3;
+    const H_ = [[-330, -520], [-60, -720], [330, -520], [70, -380]][ziel];
+    const hand = [lerp(-140, H_[0], smr(seg(t, 8.66, 8.86))), lerp(-150, H_[1], smr(seg(t, 8.66, 8.86)))];
+    figur({ x: 800, y: 1660, h: 200, atem, blick: [-.8, 0, .8, 0][ziel], blickY: [-.3, -.7, -.3, .1][ziel], kipp: [-.06, 0, .06, 0][ziel],
+      laune: ziel === 3 ? 'grinsen' : 'oh', braue: 'hoch', haende: { '-1': ziel === 2 ? [-150, -150] : hand, '1': ziel === 2 ? [330, -520] : [140, -150] } });
+    leuchten(t);
+    // Zahlen im Comic-Stil auf den Wänden
+    const pos = [[180, 900], [800, 820], [1420, 900]];
+    for (let i = 0; i < 3; i++) if (t >= tz[i]) {
+      const s = 1 + .5 * Math.exp(-(t - tz[i]) * 12);
+      g.save(); g.translate(...pos[i]); g.scale(s, s); g.font = '900 170px Inter'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 22; g.strokeStyle = OL; g.lineJoin = 'round'; g.strokeText(i + 1, 0, 0); g.fillStyle = '#ffd84a'; g.fillText(i + 1, 0, 0); g.restore();
+    }
+    if (t >= tz[3]) wandPuls.push(pk[3]);
+  } else if (t < SCHNITTE[3]) {
+    // „Ein Bett.“ – springt aufs Bett
+    const k = smr(seg(t, SCHNITTE[2], SCHNITTE[3]));
+    kamera(600, lerp(1250, 1225, k), lerp(1.35, 1.45, k) * punch(t, SCHNITTE[2]));
+    const land = 9.86, fall = seg(t, SCHNITTE[2], land), nach = t - land;
+    const y = t < land ? lerp(1330, 1560, fall * fall) : 1560, h = t < land ? lerp(230, 160, fall) : 160;
+    const sq = t < land ? -.12 : .55 * Math.exp(-nach * 9) * Math.cos(nach * 22);
+    const dip = t < land ? 0 : 26 * Math.exp(-nach * 7) * Math.cos(nach * 20);
+    raum(t); bett(t, Math.max(0, dip));
+    const klopf = t > 10.12 ? Math.abs(Math.sin((t - 10.12) * 14)) : 0;
+    figur({ x: 600, y, h, sq, atem, blick: t < land ? 0 : .05, blickY: t < land ? -.2 : 0, laune: t < land ? 'oh' : 'grinsen', braue: 'hoch',
+      zu: blinzel(t, [10.35]), haende: t < land ? { '-1': [-280, -560], '1': [280, -560] } : { '-1': [-112, -92], '1': [190, -70 - klopf * 50] } });
+    if (t > land) for (let i = 0; i < 10; i++) {
+      const a = R(i) * Math.PI, d = 40 + nach * (220 + R(i + 4) * 160), al = clamp(.6 - nach * 1.2);
+      ell(600 + Math.cos(a) * d * (i % 2 ? 1 : -1), 1400 - Math.sin(a) * d * .25, 18 + nach * 40, 12 + nach * 25, `rgba(240,235,220,${al})`, 0);
+    }
+    leuchten(t);
+  } else {
+    // „Ein Fernseher.“ – sein Fenster nach draußen
+    const k = smr(seg(t, SCHNITTE[3], 12.0));
+    kamera(lerp(1070, 1095, k), 1120, lerp(1.82, 2.0, k) * punch(t, SCHNITTE[3]));
+    raum(t); fernseher(t);
+    const bild = t > 11.05;
+    figur({ x: 900, y: 1630, h: 110, atem, blick: 1, blickY: .15, kipp: .1, laune: bild ? 'wow' : 'oh', braue: bild ? 'wow' : 'hoch',
+      zu: blinzel(t, [10.85]), haende: { '-1': [-120, -110], '1': [150, -330] } });
+    leuchten(t);
+    // blaues Fernsehlicht auf seinem Gesicht
+    const fl = .75 + .25 * Math.sin(t * 31) * Math.sin(t * 11);
+    const gr = g.createRadialGradient(1130, 1160, 20, 1130, 1160, 520);
+    gr.addColorStop(0, `rgba(120,190,255,${(bild ? .55 : .4) * fl})`); gr.addColorStop(1, 'rgba(120,190,255,0)');
+    g.save(); g.globalCompositeOperation = 'screen'; g.fillStyle = gr; g.fillRect(500, 500, 1300, 1300); g.restore();
+  }
+  // Bildschirmebene: Vignette, vierte Wand, Untertitel
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  const vg = g.createRadialGradient(540, 900, 500, 540, 960, 1250);
+  vg.addColorStop(0, 'rgba(20,10,30,0)'); vg.addColorStop(1, 'rgba(20,10,30,.45)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  for (const k of wandPuls) { g.lineWidth = 40 * k; g.strokeStyle = `rgba(255,255,255,${k})`; g.strokeRect(0, 0, W, H);
+    g.save(); g.font = '900 260px Inter'; g.textAlign = 'center'; g.textBaseline = 'middle'; const s = 1 + .5 * k; g.translate(540, 330); g.scale(s, s);
+    g.lineWidth = 26; g.strokeStyle = OL; g.lineJoin = 'round'; g.strokeText('4', 0, 0); g.fillStyle = '#ffd84a'; g.fillText('4', 0, 0); g.restore(); }
+  untertitel(t);
+  g.fillStyle = `rgba(0,0,0,${seg(t, 11.7, 12.0)})`; g.fillRect(0, 0, W, H);
+};
+
+(async () => {
+  Z = await (await fetch('zeiten.json')).json();
+  const alle = [];
+  for (const z of Z.slice(0, 3)) z.woerter.forEach((w, i) => alle.push({ s: w.s, e: w.e, txt: w.w.replace(/[,.?]/g, ''), ende: i === z.woerter.length - 1 ? z.ende : null }));
+  // kurze Wörter mit dem nächsten zusammenfassen
+  for (let i = 0; i < alle.length; i++) {
+    let w = { ...alle[i] };
+    while (i + 1 < alle.length && w.txt.length <= 4 && alle[i + 1].txt.length <= 6 && !w.ende && alle[i + 1].s - w.s < .45) { i++; w.txt += ' ' + alle[i].txt; w.e = alle[i].e; w.ende = alle[i].ende; }
+    WORTE.push(w);
+  }
+  WORTE.forEach((w, i) => { const n = WORTE[i + 1]; w.bis = w.ende ? w.ende + .25 : n ? n.s - .03 : w.e + .3; if (n && w.bis > n.s - .03) w.bis = n.s - .03; });
+  await document.fonts.load('900 104px Inter');
+  window.ready = true;
+})();
+</script></body></html>

@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}#gl,#ov{position:absolute;left:0;top:0;width:720px;height:1280px}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<canvas id="gl"></canvas><canvas id="ov" width="1080" height="1920"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import * as W from './meer.js';
+import { figur, CW, CH, OL } from './figur.js';
+
+const PR = window.PR ?? 1.5;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(PR); renderer.setSize(720, 1280, false);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(50, 720 / 1280, .05, 900);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ss = x => { x = cl(x); return x * x * (3 - 2 * x); };
+const sm = x => { x = cl(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const blink = (t, o = 0) => { const p = (t + o) % 3.4; return p < .14 ? Math.sin(p / .14 * Math.PI) : 0; };
+
+// ---------- Licht-Stimmungen
+const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04;
+Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 160 }); scene.add(sun, sun.target);
+const hemi = new THREE.HemisphereLight('#fff', '#888', 1); scene.add(hemi);
+const pm = new THREE.PMREMGenerator(renderer);
+const STIMMUNG = {};
+for (const [k, rot] of [['tag', -.9], ['abend', 1.772], ['nacht', 2.2]]) { const t = W.himmel(k); STIMMUNG[k] = { bg: t, env: pm.fromEquirectangular(t).texture, rot }; }
+const PRESET = {
+  tag: { dir: V(.4, .75, .5), col: '#fff3dc', i: 3.3, hs: '#bcd8f5', hg: '#a89068', hi: 1.25, fog: '#c4dcec', fd: .0017, exp: 1.05, env: .6 },
+  abend: { dir: V(-.2, .13, -.97), col: '#ff9a5a', i: 2.4, hs: '#8a6a9a', hg: '#4a3020', hi: .8, fog: '#d9906e', fd: .0055, exp: 1.1, env: .5 },
+  nacht: { dir: V(-.3, .6, -.7), col: '#8aa0ff', i: .45, hs: '#2a3a6a', hg: '#120a10', hi: .45, fog: '#0d1630', fd: .009, exp: 1.25, env: .25 },
+};
+scene.fog = new THREE.FogExp2('#cfe2ef', .003);
+let SDIR = V(0, 1, 0);
+function stimmung(k) {
+  const p = PRESET[k], s = STIMMUNG[k];
+  scene.background = s.bg; scene.environment = s.env; scene.backgroundRotation.set(0, s.rot, 0); scene.environmentRotation.set(0, s.rot, 0); scene.environmentIntensity = p.env;
+  sun.color.set(p.col); sun.intensity = p.i; hemi.color.set(p.hs); hemi.groundColor.set(p.hg); hemi.intensity = p.hi;
+  scene.fog.color.set(p.fog); scene.fog.density = p.fd; renderer.toneMappingExposure = p.exp; SDIR = p.dir.clone().normalize();
+}
+
+// ---------- Welt
+const M = W.materialien();
+const MEER = W.meer(scene);
+W.insel(scene);
+const lager = new THREE.Group(); scene.add(lager);
+W.zelt(lager, -7.5, 9.5, .5, ['#c2412f', '#efe3c8']); W.zelt(lager, 7, 8.5, -.4, ['#2f5a8a', '#e8dcc0']); W.zelt(lager, -1, 5.5, 0, ['#6b4a2a', '#d8c49a']);
+const FEUER = V(0, W.inselH(0, 15), 15); W.feuerstelle(lager, FEUER.x, FEUER.z);
+W.bank(lager, 2.6, 15.5, .2, 3.2); W.bank(lager, -2.7, 14.6, -.3, 3.2); W.bank(lager, .3, 12.4, Math.PI / 2, 3);
+W.kiste(lager, 5.5, 13, .3); W.kiste(lager, 6.2, 13.7, -.2, .8); W.fass(lager, -5.5, 13.5); W.fass(lager, -6.1, 14.2, .9); W.fass(lager, 9, 12);
+for (let i = 0; i < 6; i++) W.amphore(lager, -4 + i * .5, W.inselH(-4, 11), 11 + (i % 2) * .4, .9);
+// Thron-Kiste für Caesar
+const thron = W.kiste(lager, -4.2, 18.2, .4, 1.25);
+const fell = new THREE.Mesh(new THREE.BoxGeometry(1.0, .08, .9), new THREE.MeshStandardMaterial({ color: '#8a2a5a', roughness: 1 })); fell.position.copy(thron.position).add(V(0, .4, 0)); fell.rotation.y = .4; lager.add(fell);
+// Lesefelsen
+const fels = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1, 0), M.stein); fels.scale.set(1.3, .65, 1.1); fels.position.set(-3.5, W.inselH(-3.5, 17.5) + .3, 17.5); fels.castShadow = fels.receiveShadow = true; lager.add(fels);
+const FELS_TOP = fels.position.y + .7;
+// Truhe mit Silber
+const truhe = new THREE.Group(); scene.add(truhe);
+{ const k = new THREE.Mesh(new THREE.BoxGeometry(1.0, .55, .65), M.holzD); k.position.y = .28; k.castShadow = true; truhe.add(k);
+  for (const x of [-.4, .4]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.06, .57, .67), M.gold); b.position.set(x, .28, 0); truhe.add(b); }
+  for (let i = 0; i < 60; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .012, 12), M.silber); c.position.set((Math.random() - .5) * .8, .52 + Math.random() * .1, (Math.random() - .5) * .5); c.rotation.set(Math.random(), Math.random(), Math.random()); truhe.add(c); }
+  const deckel = new THREE.Group(); deckel.position.set(0, .56, -.32); truhe.add(deckel);
+  const d = new THREE.Mesh(new THREE.CylinderGeometry(.33, .33, 1.0, 12, 1, false, 0, Math.PI), M.holzD); d.rotation.z = Math.PI / 2; d.position.z = .32; d.castShadow = true; deckel.add(d);
+  truhe.userData.deckel = deckel; }
+const silberLicht = new THREE.PointLight('#dfefff', 0, 4, 2); truhe.add(silberLicht); silberLicht.position.set(0, 1, 0);
+// Kreuze (nur als Silhouetten in der Ferne)
+const kreuze = new THREE.Group(); scene.add(kreuze);
+for (let i = 0; i < 3; i++) { const x = -14 + i * 3.2, z = -19 + i * .6, y = W.inselH(x, z); const p = new THREE.Mesh(new THREE.BoxGeometry(.25, 3.4, .25), M.dunkel); p.position.set(x, y + 1.6, z); kreuze.add(p); const q = new THREE.Mesh(new THREE.BoxGeometry(1.8, .22, .22), M.dunkel); q.position.set(x, y + 2.6, z); kreuze.add(q); }
+// Feuer (Flammen-Sprites)
+const flammTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 90, 2, 32, 80, 60); gr.addColorStop(0, 'rgba(255,250,200,1)'); gr.addColorStop(.3, 'rgba(255,170,60,.9)'); gr.addColorStop(.7, 'rgba(230,70,20,.4)'); gr.addColorStop(1, 'rgba(200,40,10,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(32, 0); g.bezierCurveTo(70, 60, 64, 128, 32, 128); g.bezierCurveTo(0, 128, -6, 60, 32, 0); g.fill(); return new THREE.CanvasTexture(c); })();
+const flammen = []; for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flammTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: '#ffffff' })); scene.add(s); flammen.push(s); }
+const feuerLicht = new THREE.PointLight('#ff9a40', 0, 16, 1.6); feuerLicht.position.copy(FEUER).add(V(0, 1, 0)); scene.add(feuerLicht);
+function feuer(t, an) {
+  feuerLicht.intensity = an ? 22 + Math.sin(t * 23) * 4 + Math.sin(t * 37) * 3 : 0;
+  flammen.forEach((s, i) => { s.visible = an > 0; const ph = (t * 1.6 + i / flammen.length) % 1; s.position.set(FEUER.x + Math.sin(i * 2.3) * .25, FEUER.y + .3 + ph * .9, FEUER.z + Math.cos(i * 1.7) * .25); const k = Math.sin(ph * Math.PI); s.scale.set(.55 * k + .1, (1.1 * k + .2), 1); s.material.opacity = k * .9; });
+}
+// Schiffe
+const pirat = W.schiff({ L: 15, W: 4, dunkel: true, segel: ['#7a1f1f', '#1f1a1a'], segelStreifen: 6, emblem: 'auge', streifen: '#1f1a1a' }); scene.add(pirat);
+const roem = W.schiff({ L: 14, W: 4.4, H: 1.9, segel: ['#f4ecd8', '#e8dcc0'], segelStreifen: 2, streifen: '#2f6a9a', riemen: 0, bugHoch: .5, heckHoch: 2.2 }); scene.add(roem);
+const flotte = []; for (let i = 0; i < 4; i++) { const f = W.schiff({ L: 17, W: 4, segel: ['#b3332b', '#f1e8d4'], segelStreifen: 4, emblem: 'adler', streifen: '#e0b84a', ramme: true, riemen: 9 }); scene.add(f); flotte.push(f); }
+const boot = W.schiff({ L: 4.4, W: 1.6, H: .6, D: .4, mast: false, riemen: 1, kram: false, bugHoch: .3, heckHoch: .4, streifen: '#2f6a9a' }); scene.add(boot);
+const bootTruhe = truhe;
+
+// Gischt am Bug (Sprites)
+const gischtTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); for (let i = 0; i < 10; i++) { const gr = g.createRadialGradient(30 + i * 7, 64 + Math.sin(i) * 20, 2, 64, 64, 60); gr.addColorStop(0, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); } return new THREE.CanvasTexture(c); })();
+const gischt = []; for (let i = 0; i < 40; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: gischtTex, transparent: true, depthWrite: false })); scene.add(s); gischt.push(s); }
+let gischtN = 0;
+function bugGischt(sch, t, staerke = 1) {
+  const L = sch.userData.L;
+  for (let k = 0; k < 10 && gischtN < gischt.length; k++, gischtN++) {
+    const s = gischt[gischtN], ph = (t * 2 + k / 10) % 1, side = k % 2 ? 1 : -1;
+    const loc = V(L / 2 - .5 - ph * 4, .1 + Math.sin(ph * Math.PI) * .6 * staerke, side * (1 + ph * 2.2));
+    s.position.copy(sch.localToWorld(loc)); s.position.y = Math.max(s.position.y, W.welle(s.position.x, s.position.z, t) + .1);
+    s.scale.setScalar((.4 + ph * 1.3) * staerke); s.material.opacity = (1 - ph) * .5; s.visible = true;
+  }
+}
+
+// ---------- 2D-Figuren
+class Figur {
+  constructor(typ, H, extra = {}) {
+    this.typ = typ; this.H = H; this.extra = extra;
+    this.c = document.createElement('canvas'); this.c.width = CW; this.c.height = CH; this.g = this.c.getContext('2d');
+    this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
+    const w = H * CW / CH, geo = new THREE.PlaneGeometry(w, H); geo.translate(0, H / 2 - H * .024, 0);
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, alphaTest: .08, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    this.mesh.castShadow = true;
+    this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.tex, alphaTest: .5 });
+    scene.add(this.mesh);
+    const bc = document.createElement('canvas'); bc.width = bc.height = 64; const bx = bc.getContext('2d'); const gr = bx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); bx.fillStyle = gr; bx.fillRect(0, 0, 64, 64);
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(.9, .5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false })); this.blob.rotation.x = -Math.PI / 2; scene.add(this.blob);
+  }
+  set(p, dir, o, tint = 1) {
+    this.mesh.visible = true; this.blob.visible = !o.keinBlob;
+    this.mesh.position.copy(p); this.blob.position.set(p.x, p.y + .015, p.z);
+    const dx = cam.position.x - p.x, dz = cam.position.z - p.z; this.mesh.rotation.y = Math.atan2(dx, dz);
+    const right = new THREE.Vector3(); cam.getWorldDirection(right); right.cross(cam.up).normalize();
+    const flip = dir.dot(right) < 0;
+    this.g.clearRect(0, 0, CW, CH);
+    figur(this.g, { typ: this.typ, flip, t: T, blink: blink(T, this.H * 7), bob: Math.sin(T * 2.3 + this.H * 5) * 4, ...this.extra, ...o });
+    this.tex.needsUpdate = true; this.mesh.material.color.setScalar(tint);
+  }
+  hide() { this.mesh.visible = this.blob.visible = false; }
+}
+const caesar = new Figur('caesar', 2.1);
+const kap = new Figur('kapitaen', 2.15, { goldzahn: true });
+const pir = [new Figur('pirat', 2.0, { variante: 0 }), new Figur('pirat', 1.95, { variante: 1, farbe: '#7a3a2a' }), new Figur('pirat', 2.05, { variante: 2, farbe: '#3a6a4a' }), new Figur('pirat', 1.9, { variante: 1, farbe: '#5a4a8a' })];
+const beg = [new Figur('begleiter', 1.95), new Figur('begleiter', 1.9, { farbe: '#c9b48a' })];
+const sol = [new Figur('soldat', 2.05), new Figur('soldat', 2.0, { variante: 1 }), new Figur('soldat', 2.1)];
+const ALLE = [caesar, kap, ...pir, ...beg, ...sol];
+
+// ---------- Post
+const composer = new EffectComposer(renderer); composer.setPixelRatio(PR); composer.setSize(720, 1280);
+composer.addPass(new RenderPass(scene, cam));
+const bokeh = new BokehPass(scene, cam, { focus: 5, aperture: .003, maxblur: .007 }); composer.addPass(bokeh);
+const bloom = new UnrealBloomPass(new THREE.Vector2(720, 1280), .35, .5, 1.0); composer.addPass(bloom);
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRot: { value: 0 }, uFade: { value: 0 }, uVig: { value: .62 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uFlash, uRot, uFade, uVig; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uT*37.)*43758.5453); }
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 q = vUv-.5; float r = length(q*vec2(1.,.75));
+      float v = smoothstep(.85,.25,r); c.rgb *= mix(uVig, 1., v);
+      c.rgb = mix(c.rgb, c.rgb*vec3(1.04,1.0,.95), .5);
+      c.rgb = mix(c.rgb, c.rgb*vec3(1.3,.35,.3), uRot*smoothstep(.2,.8,r));
+      c.rgb += (h(vUv*vec2(1080.,1920.))-.5)*.03;
+      c.rgb = mix(c.rgb, vec3(1.), uFlash); c.rgb *= 1.-uFade; gl_FragColor = c; }`
+}); composer.addPass(grade);
+composer.addPass(new OutputPass());
+
+// ---------- Overlay
+const ov = document.getElementById('ov'), o2 = ov.getContext('2d');
+const OFF = .15;
+const WORTE = await (await fetch('woerter.json')).json();
+const Wt = i => WORTE[i][1] + OFF, We = i => WORTE[i][2] + OFF;
+const GOLD = new Set(['"Twenty?', 'twenty', 'fifty."', 'thirty-eight', 'barbarians.', 'crucify', 'hilarious.', 'fleet,', 'promise.', "wasn't."]);
+const GRP = []; { let i = 0; while (i < WORTE.length) { const g = [i]; const L = s => s.replace(/[^A-Za-z0-9]/g, '').length;
+  if (i + 1 < WORTE.length && L(WORTE[i][0]) <= 4 && L(WORTE[i][0]) + L(WORTE[i + 1][0]) <= 11 && WORTE[i + 1][1] - WORTE[i][2] < .35 && !/[.,?!]$/.test(WORTE[i][0])) g.push(i + 1);
+  GRP.push(g); i += g.length; } }
+function untertitel(t) {
+  for (let k = GRP.length - 1; k >= 0; k--) {
+    const g = GRP[k], t0 = Wt(g[0]) - .04, ende = k + 1 < GRP.length ? Math.min(Wt(GRP[k + 1][0]) - .04, We(g[g.length - 1]) + .6) : We(g[g.length - 1]) + .6;
+    if (t < t0 || t > ende) continue;
+    const txt = g.map(i => WORTE[i][0].replace(/"/g, '')).join(' ');
+    const a = Math.min(1, (t - t0) / .09), s = .78 + .22 * (1 - Math.pow(1 - a, 3)) + Math.sin(Math.min(1, (t - t0) / .2) * Math.PI) * .06;
+    o2.save(); o2.translate(540, 1200); o2.scale(s, s);
+    o2.font = '900 100px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+    const wd = o2.measureText(txt).width; if (wd > 940) { const f = 940 / wd; o2.scale(f, f); }
+    o2.lineWidth = 22; o2.strokeStyle = '#000'; o2.shadowColor = 'rgba(0,0,0,.45)'; o2.shadowBlur = 18; o2.shadowOffsetY = 6; o2.strokeText(txt, 0, 0); o2.shadowColor = 'transparent';
+    o2.fillStyle = g.some(i => GOLD.has(WORTE[i][0])) ? '#ffd23f' : '#fff'; o2.fillText(txt, 0, 0); o2.restore(); break;
+  }
+}
+function proj(v) { const p = v.clone().project(cam); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; }
+function pop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.4; if (d < 0 || d > D) return;
+  const a = Math.min(1, d / .18), back = 1 + 2.2 * Math.pow(a - 1, 3) + 1.4 * Math.pow(a - 1, 2), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y - d * (opt.steig ?? 30)); o2.rotate((opt.rot || 0) + (opt.wackel ? Math.sin(d * 30) * .05 : 0)); o2.scale(back * (opt.s || 1), back * (opt.s || 1));
+  o2.font = `900 ${opt.px || 150}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+  const wd = o2.measureText(txt).width; if (wd > 1000) { o2.scale(1000 / wd, 1000 / wd); }
+  o2.lineWidth = opt.lw || 26; o2.strokeStyle = opt.rand || OL; o2.strokeText(txt, 0, 0); o2.fillStyle = opt.farbe || '#ffd23f'; o2.fillText(txt, 0, 0);
+  o2.restore();
+}
+function muenzen(x, y, t, t0, n = 7, farbe = '#dfe4ea') {
+  const d = t - t0; if (d < 0 || d > 1.4) return;
+  for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i - (n - 1) / 2) * .35, v = 520 + (i % 3) * 90; const px = x + Math.cos(a) * v * d, py = y + Math.sin(a) * v * d + 900 * d * d;
+    o2.save(); o2.globalAlpha = Math.min(1, (1.4 - d) / .3); o2.translate(px, py); o2.scale(Math.cos(d * 12 + i), 1); o2.beginPath(); o2.arc(0, 0, 34, 0, 7); o2.fillStyle = farbe; o2.fill(); o2.lineWidth = 7; o2.strokeStyle = OL; o2.stroke(); o2.beginPath(); o2.arc(0, 0, 20, 0, 7); o2.lineWidth = 4; o2.strokeStyle = 'rgba(0,0,0,.3)'; o2.stroke(); o2.restore(); }
+}
+function speedlines(t, st) {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .5 * st; o2.strokeStyle = '#fff'; o2.lineCap = 'round';
+  for (let i = 0; i < 30; i++) { const r = Math.sin(i * 91.7) * .5 + .5, y = 120 + r * 1650, ph = (t * 3.2 + i * .137) % 1, x = 1250 - ph * 1600, l = 160 + (i % 5) * 80; o2.lineWidth = 3 + (i % 3) * 2; o2.beginPath(); o2.moveTo(x, y); o2.lineTo(x + l, y); o2.stroke(); }
+  o2.restore();
+}
+function tafel(t, t0, t1) {
+  if (t < t0 - .1 || t > t1 + .2) return;
+  const k = cl((t - t0) / (t1 - t0 - .25)), tag = Math.max(1, Math.round(1 + 37 * Math.pow(k, 1.3)));
+  const a = ss((t - t0 + .1) / .2) * (1 - ss((t - t1) / .2));
+  o2.save(); o2.globalAlpha = a; o2.translate(540, 330); o2.scale(.9 + .1 * a, .9 + .1 * a);
+  o2.beginPath(); o2.roundRect(-400, -150, 800, 300, 26); o2.fillStyle = '#7a5232'; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.strokeStyle = 'rgba(0,0,0,.25)'; o2.lineWidth = 4; for (let i = -1; i <= 1; i++) { o2.beginPath(); o2.moveTo(-390, i * 90); o2.lineTo(390, i * 90); o2.stroke(); }
+  // Striche
+  o2.strokeStyle = '#f4ead0'; o2.lineWidth = 9; o2.lineCap = 'round';
+  for (let i = 0; i < tag; i++) { const grp = Math.floor(i / 5), j = i % 5, gx = -360 + (grp % 8) * 92, gy = -110 + Math.floor(grp / 8) * 120;
+    if (j < 4) { o2.beginPath(); o2.moveTo(gx + j * 16, gy); o2.lineTo(gx + j * 16 + 3, gy + 70); o2.stroke(); } else { o2.beginPath(); o2.moveTo(gx - 10, gy + 60); o2.lineTo(gx + 62, gy + 8); o2.stroke(); } }
+  o2.font = '900 90px Inter'; o2.textAlign = 'right'; o2.textBaseline = 'middle'; o2.lineWidth = 16; o2.strokeStyle = OL; o2.strokeText('DAY ' + tag, 380, 105); o2.fillStyle = '#ffd23f'; o2.fillText('DAY ' + tag, 380, 105);
+  o2.restore();
+}
+
+// ---------- Hilfen
+let T = 0;
+function kamera(pos, ziel, fov = 50, ap = .003, fokus) { cam.position.copy(pos); cam.lookAt(ziel); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); bokeh.uniforms.focus.value = fokus ?? pos.distanceTo(ziel); bokeh.uniforms.aperture.value = ap; }
+function bahn(pts, u) { return new THREE.CatmullRomCurve3(pts).getPoint(cl(u)); }
+const I = (x, z) => V(x, W.inselH(x, z), z);
+function deck(sch, lx, lz) { sch.updateMatrixWorld(); return sch.localToWorld(V(lx, sch.userData.deckY, lz)); }
+function SL(sch, lx, y, lz) { const b = sch.userData.basis, c = Math.cos(b.rotY), s = Math.sin(b.rotY); return V(b.x + lx * c + lz * s, y, b.z - lx * s + lz * c); }
+function richtung(sch, lx, lz) { return V(lx, 0, lz).applyQuaternion(sch.quaternion).setY(0).normalize(); }
+const LATER = []; const P = f => LATER.push(f);
+const S = { s2: Wt(12) - .2, s3: Wt(23) - .1, s4: Wt(28) - .2, s5: Wt(38) - .2, s6: Wt(41) - .2, s7: Wt(51) - .2, s8: Wt(65) - .2, s9: Wt(68) - .2, s10: Wt(75) - .2, s11: Wt(86) - .2, s12: Wt(93) - .2, s13: Wt(104) - .2, s14: Wt(118) - .2, s15: Wt(124) - .2, s16: Wt(133) - .2, s16b: Wt(145) - .2, s17: Wt(149) - .2, s18: Wt(155) - .2, END: 62.9 };
+window.S = S;
+const PIRAT_ANKER = [14, 37, .35];
+
+window.renderAt = function (t) {
+  T = t; o2.clearRect(0, 0, 1080, 1920); LATER.length = 0; gischtN = 0;
+  let flash = 0, rotv = 0, fade = 0, shake = 0, vig = .62;
+  for (const f of ALLE) f.hide();
+  for (const s of gischt) s.visible = false;
+  for (const f of flotte) f.visible = false;
+  pirat.visible = roem.visible = boot.visible = true; for (const w of pirat.userData.wanten || []) w.visible = !(t > 2.2 && t < S.s2 || t >= S.s4 && t < S.s7); truhe.visible = false; kreuze.visible = false; silberLicht.intensity = 0;
+  MEER.U.uT.value = t; MEER.nm.offset.set(t * .004, t * .0025);
+  stimmung('tag'); feuer(t, 0);
+  // Standard-Positionen
+  W.schwimm(pirat, ...PIRAT_ANKER.slice(0, 2), PIRAT_ANKER[2], t, .55); W.rudern(pirat, t, 1, 0);
+  W.schwimm(roem, -150, 160, 0, t); W.schwimm(boot, 4, 27.5, 1.3, t, .25);
+
+  if (t < S.s2) {
+    // HOOK: über die Wellen auf das Piratendeck – Caesar ist wütend
+    const P0 = V(-40, 0, 70); W.schwimm(pirat, P0.x + t * 1.2, P0.z, 0, t); W.rudern(pirat, t, .8);
+    const u = sm(t / 3.0);
+    const cp = deck(pirat, -2.3, .8), kp = deck(pirat, -.3, -.4);
+    const pos = bahn([V(P0.x + 22, .9, P0.z + 9), V(P0.x + 11, 2.2, P0.z + 9), V(P0.x + 1.0, cp.y + 1.9, P0.z + 7.0), V(P0.x - 1.2, cp.y + 1.7, P0.z + 5.9)], u);
+    const ziel = V(P0.x + t * 1.2 - 6, 1.5, P0.z - 2).lerp(cp.clone().add(V(1.0, 1.4, -.55)), sm((t - .4) / 2.4));
+    kamera(pos.add(V(t * 1.2, 0, 0)), ziel, lerp(60, 50, u), .0035);
+    bugGischt(pirat, t, .8);
+    const wut = ss((t - (Wt(5) - .35)) / .5);
+    caesar.set(cp, V(1, 0, -.3), { mund: t > Wt(5) - .2 ? { art: 'schrei', auf: .7 + .25 * Math.sin(t * 14) } : { art: 'smile', smile: -.3 }, brauen: -1.3 * wut, wut, rot: .7 * wut, look: [.4, .1], armV: [lerp(.4, 1.9, wut), lerp(-.3, -.5, wut)], handV: 'finger', armH: [lerp(.3, 1.2, wut), -1.6], lean: .05 * wut, bob: Math.sin(t * 16) * 4 * wut });
+    kap.set(kp, V(-1, 0, .3), { mund: { art: 'smile', smile: .8, auf: .4 }, armV: [1.9, -.7], itemV: 'note20', look: [-.5, 0], halb: .3 });
+    pir[0].set(deck(pirat, -4.4, -1.2), V(1, 0, 0), { armV: [.6, -.3], itemV: 'saebel', mund: { art: 'smile', smile: .6 } });
+    pir[1].set(deck(pirat, 2.4, -1.4), V(-1, 0, 0), { armV: [.3, -.2], mund: { art: 'smile', smile: .4 } });
+    if (t > Wt(5) - .1) P(() => pop('?!', ...proj(cp.clone().add(V(0, 2.45, 0))), t, Wt(5) - .1, { px: 150, farbe: '#ff4b4b', dauer: 1.5, steig: 0, wackel: true }));
+  } else if (t < S.s3) {
+    // 75 BC – römisches Schiff segelt
+    const u = (t - S.s2) / (S.s3 - S.s2), sx = -90 + t * 2.4, sz = 92;
+    W.schwimm(roem, sx, sz, 0, t, .6); bugGischt(roem, t, .6);
+    const cp = deck(roem, 4.6, 0);
+    const pos = bahn([V(sx - 16, 11, sz + 26), V(sx - 4, 6, sz + 18), V(sx + 7, cp.y + 1.8, sz + 7)], sm(u));
+    kamera(pos, cp.clone().add(V(0, lerp(-.5, 1.4, sm(u)), 0)), lerp(52, 46, u), .0025);
+    caesar.set(cp, V(1, 0, .2), { mund: { art: 'smile', smile: .9 }, look: [.5, -.3], armV: [.9 + Math.sin(t * 2) * .1, -.6], itemV: 'rolle', armH: [.2, -.1], tilt: .05 * Math.sin(t * 1.5) });
+    beg[0].set(deck(roem, -1.5, .8), V(1, 0, 0), { mund: { art: 'smile', smile: .5 }, armV: [.3, -.2] });
+    beg[1].set(deck(roem, -3, -.9), V(1, 0, 0), { mund: { art: 'smile', smile: .4 }, armV: [.2, -.1], halb: .3 });
+    P(() => pop('75 BC', 540, 420, t, Wt(13), { px: 190, dauer: 2.6, steig: 8 }));
+  } else if (t < S.s4) {
+    const mitte = S.s3 + 1.35;
+    if (t < mitte) {
+      // Piratenschiff prescht heran
+      const d = t - S.s3, px = -70 + d * 13, pz = 55;
+      W.schwimm(pirat, px, pz, 0, t); W.rudern(pirat, t, 2.2); bugGischt(pirat, t, 1.4);
+      kamera(V(px + 13 - d * 2, 1.1, pz + 5.5), V(px + 1, 2.2, pz), 56, .002);
+      const kp = deck(pirat, 4.5, 0); kap.set(kp, V(1, 0, 0), { mund: { art: 'schrei', auf: .9 }, armV: [2.6, -.4], itemV: 'saebel', brauen: -1, augen: 'boese' });
+      [[2, 1.2], [1, -1.3], [-1.5, .6]].forEach(([x, z], i) => pir[i].set(deck(pirat, x, z), V(1, 0, 0), { mund: { art: 'schrei', auf: .8 }, armV: [2.4 + Math.sin(t * 9 + i) * .3, -.3], itemV: 'saebel', brauen: -1 }));
+      speedlines(t, 1); shake = .03;
+    } else {
+      // Entern: Piraten springen an Deck
+      const d = t - mitte, sx = -70, sz = 92; W.schwimm(roem, sx, sz, 0, t, .6);
+      W.schwimm(pirat, sx + 1, sz - 5.5, .05, t);
+      const cp = deck(roem, 2.5, .6);
+      kamera(V(sx + 7.5, cp.y + 1.7, sz + 6.5), cp.clone().add(V(-1.8, 1.0, -1.4)), 50, .003);
+      caesar.set(cp, V(-.6, 0, -1), { mund: { art: 'o', auf: .9 }, augen: 'gross', armV: [1.6, -1.3], armH: [1.5, -1.2], schweiss: 1, look: [-.3, -.3] });
+      for (let i = 0; i < 3; i++) { const k = cl((d - i * .18) / .5), von = deck(pirat, -1 + i * 1.6, 1.6), nach = deck(roem, -.5 + i * 1.3 - 2, -1 + (i % 2) * .5);
+        const p = von.lerp(nach, k); p.y += Math.sin(k * Math.PI) * 1.6;
+        pir[i].set(p, V(.4, 0, 1), { mund: { art: 'schrei', auf: .8 }, armV: [2.5, -.4], itemV: 'saebel', armH: [2.2, -.4], brauen: -1, keinBlob: k < 1 }); }
+      kap.set(deck(pirat, 1, 1.4), V(0, 0, 1), { mund: { art: 'smile', smile: 1, auf: .5 }, armV: [2.2, -.5], itemV: 'saebel', augen: 'boese' });
+      if (d < .2) flash = .2 * (1 - d / .2);
+    }
+  } else if (t < S.s5) {
+    // 20 Talente
+    const u = (t - S.s4) / (S.s5 - S.s4), P0 = V(-10, 0, 60); W.schwimm(pirat, P0.x, P0.z, .2, t, .55);
+    const kp = deck(pirat, 3.3, -.3), cp = deck(pirat, -2.6, .9);
+    kamera(SL(pirat, 3.5, kp.y + 1.65, 4.2).lerp(SL(pirat, 3.2, kp.y + 1.6, 3.5), sm(u)), kp.clone().add(V(-.4, 1.35, 0)), 48, .004);
+    const hoch = ss((t - (Wt(30) - .3)) / .3);
+    kap.set(kp, V(-.6, 0, 1), { mund: { art: 'smile', smile: 1, auf: .55 }, armV: [lerp(.8, 2.3, hoch), lerp(-.5, -.8, hoch)], itemV: 'note20', look: [.3, .1], halb: .35, brauen: -.5 });
+    caesar.set(cp, V(1, 0, -.5), { mund: { art: 'smile', smile: -.2 }, look: [.6, -.1], brauen: .2, armV: [1.3, -2.0], armH: [1.2, -2.0] });
+    pir[0].set(deck(pirat, 4.9, -1.5), V(-1, 0, .3), { mund: { art: 'smile', smile: 1, auf: .3 }, armV: [1.4 + Math.sin(t * 12) * .15, -1.6], armH: [1.4 - Math.sin(t * 12) * .15, -1.6], halb: .3 });
+    pir[2].set(deck(pirat, 2.0, -1.5), V(1, 0, .3), { mund: { art: 'smile', smile: 1, auf: .3 }, armV: [.4, -.2], itemV: 'saebel' });
+    P(() => { pop('20 TALENTS', 540, 480, t, Wt(30), { px: 140, farbe: '#e8eef5', dauer: 2.4, steig: 6 }); muenzen(540, 520, t, Wt(31)); });
+  } else if (t < S.s6) {
+    // Caesar lacht
+    const u = (t - S.s5) / (S.s6 - S.s5), P0 = V(-10, 0, 60); W.schwimm(pirat, P0.x, P0.z, .2, t, .55);
+    const cp = deck(pirat, -2.6, .9), kp = deck(pirat, 3.3, -.3);
+    kamera(SL(pirat, -3.6, cp.y + 1.6, 5.0).lerp(SL(pirat, -3.3, cp.y + 1.6, 4.3), sm(u)), cp.clone().add(V(-.1, 1.3, 0)), 48, .004);
+    const la = Math.abs(Math.sin(t * 10));
+    caesar.set(cp, V(1, 0, -.4), { mund: { art: 'smile', smile: 1, auf: .6 + la * .3 }, augen: 'zu', armV: [.9, -1.6], armH: [.8, -1.7], bob: -la * 14, lean: -.12, tilt: -.1 - la * .05 });
+    kap.set(kp, V(-1, 0, .4), { mund: { art: 'o', auf: .3 }, look: [-.5, 0], brauen: .8, armV: [1.0, -.5], itemV: 'note20' });
+    P(() => { const p = proj(cp.clone().add(V(0, 2.4, 0))); pop('HA', p[0] - 170, p[1], t, Wt(40), { px: 120, farbe: '#fff', dauer: 1.2, steig: 40, rot: -.2 }); pop('HA!', p[0] + 160, p[1] - 70, t, Wt(40) + .25, { px: 130, farbe: '#fff', dauer: 1.0, steig: 40, rot: .15 }); });
+  } else if (t < S.s7) {
+    // "Twenty? Don't you know who I am? Ask for fifty."
+    const P0 = V(-10, 0, 60); W.schwimm(pirat, P0.x, P0.z, .2, t, .55);
+    const cp = deck(pirat, -2.6, .9), kp = deck(pirat, 3.3, -.3);
+    const schnitt = Wt(50) + .45;
+    if (t < schnitt) {
+      const u = (t - S.s6) / (schnitt - S.s6);
+      kamera(SL(pirat, -2.2, cp.y + 1.62, 4.0).lerp(SL(pirat, -2.35, cp.y + 1.62, 3.3), sm(u)), cp.clone().add(V(.15, 1.45, 0)), 44, .005);
+      const ich = ss((t - Wt(42)) / .25) * (1 - ss((t - Wt(48) + .1) / .25)), fuenf = ss((t - Wt(48)) / .25);
+      const o = { mund: { art: 'smile', smile: .3, auf: .35 + .25 * Math.sin(t * 13) }, halb: .45, brauen: -.3, brauePlus: 18, look: [.6, 0], armH: [.4, -.4], armV: [.4, -.4] };
+      if (t < Wt(42)) { o.mund = { art: 'smile', smile: -.4, auf: .3 }; o.tilt = -.1; o.brauePlus = 30; }
+      if (ich > 0) { o.armV = [lerp(.4, 1.0, ich), lerp(-.4, -2.4, ich)]; o.handV = 'finger'; o.glanz = ss((t - Wt(46)) / .1) * (1 - ss((t - Wt(48)) / .2)); o.tilt = .08 * ich; o.look = [.2, -.2]; }
+      if (fuenf > 0) { o.armV = [lerp(.4, 2.3, fuenf), lerp(-.4, -.5, fuenf)]; o.handV = 'fuenf'; o.mund = { art: 'smile', smile: .6, auf: .3 }; o.look = [.7, 0]; }
+      caesar.set(cp, V(1, 0, -.3), o);
+      P(() => { pop('50', 540, 560, t, Wt(50), { px: 330, dauer: 1.6, steig: 10, rot: -.06 }); muenzen(540, 600, t, Wt(50) + .05, 9, '#ffd23f'); });
+      if (t > Wt(46) && t < Wt(48)) P(() => pop('✦', ...proj(cp.clone().add(V(.35, 2.1, 0))), t, Wt(46), { px: 90, farbe: '#fff6c0', dauer: .8, steig: 0 }));
+    } else {
+      // Kapitän: Kinnlade fällt
+      const d = t - schnitt;
+      kamera(SL(pirat, 3.6, kp.y + 1.62, 3.5).lerp(SL(pirat, 3.45, kp.y + 1.62, 2.9), sm(d / .8)), kp.clone().add(V(-.1, 1.4, 0)), 44, .005);
+      kap.set(kp, V(-.6, 0, 1), { mund: { art: 'o', auf: 1.4 }, augen: 'gross', brauenHoch: 14, armV: [.2, .3], itemV: 'note20', bob: -ss(d / .2) * 30 + 30 * ss(d / .2) - 4 });
+      pir[0].set(deck(pirat, 4.9, -1.6), V(-1, 0, .3), { mund: { art: 'o', auf: 1 }, augen: 'gross', armV: [.2, .1] });
+    }
+  } else if (t < S.s8) {
+    // Begleiter rudern los, Caesar winkt am Strand
+    const u = (t - S.s7) / (S.s8 - S.s7);
+    const bz = 26.5 + u * 11, bx = 2 + u * 3; W.schwimm(boot, bx, bz, 1.25, t, .25); W.rudern(boot, t, 1.3);
+    const cp = I(-.5, 21.5);
+    const ch = W.inselH(-1, 18.3) + 1.75; kamera(V(-1.0, ch, 18.3).lerp(V(-1.15, ch, 18.7), sm(u)), V(.9, 1.3, 26).lerp(V(2.4, 1.1, 33), sm(u)), 54, .0015, 9);
+    const wink = Math.sin(t * 9);
+    caesar.set(cp, V(-1, 0, .1), { mund: { art: 'smile', smile: .9, auf: .2 }, look: [.4, -.1], armV: [1.45 + wink * .1, 1.0 + wink * .35], armH: [.3, -.2] });
+    beg[0].set(boot.localToWorld(V(.6, .1, 0)), V(-1, 0, -.3), { mund: { art: 'smile', smile: .5 }, armV: [2.6 + Math.sin(t * 9 + 1) * .3, .3], sitz: true, keinBlob: true });
+    beg[1].set(boot.localToWorld(V(-.9, .1, 0)), V(1, 0, .2), { mund: { art: 'smile', smile: .3 }, armV: [1.2 + Math.sin(t * 2.4 * 1.3) * .4, -.6], armH: [1.1 + Math.sin(t * 3.1) * .4, -.5], sitz: true, keinBlob: true });
+    kap.set(I(-3.2, 19.8), V(.3, 0, 1), { mund: { art: 'smile', smile: .7 }, armV: [1.3, -2.0], armH: [1.3, -2.0], halb: .4 });
+    pir[1].set(I(2.6, 19.4), V(-.3, 0, 1), { mund: { art: 'smile', smile: .5 }, armV: [.5, -.2], itemV: 'saebel' });
+    pir[2].set(I(-5.4, 18.6), V(.5, 0, 1), { mund: { art: 'smile', smile: .5, auf: .2 }, armV: [.3, -.1] });
+  } else if (t < S.s9) {
+    // 38 Tage – Zeitraffer
+    const k = (t - S.s8) / (S.s9 - S.s8), zyk = (k * 5.5) % 1;
+    stimmung(zyk < .45 ? 'tag' : zyk < .6 ? 'abend' : 'nacht'); feuer(t, zyk > .6 ? 1 : 0);
+    const ang = zyk * Math.PI * 2; SDIR = V(Math.cos(ang) * .7, .55 + .3 * Math.sin(ang), .5).normalize();
+    kamera(V(5.5, 3.4, 26), V(-1.5, 1.2, 15.5), 50, .002);
+    caesar.set(I(-3.5, 17.5).add(V(0, .55, 0)), V(1, 0, .4), { sitz: true, mund: { art: 'smile', smile: -.2 }, halb: .5, look: [.3, .2], armV: [2.0, -2.6], armH: [.4, -.3], tilt: .15 });
+    const lauf = Math.floor(k * 11);
+    pir.forEach((p, i) => { const a = (lauf * 1.7 + i * 2.1), x = Math.sin(a) * 4.5, z = 15 + Math.cos(a * 1.3) * 3; p.set(I(x, z), V(-x, 0, 15 - z).normalize(), { mund: { art: 'smile', smile: .5 }, armV: [.4, -.2] }); });
+    P(() => tafel(t, S.s8 + .15, S.s9));
+  } else if (t < S.s10) {
+    // kein Gefangener – Caesar auf dem Thron
+    const u = (t - S.s9) / (S.s10 - S.s9), tp = thron.position;
+    kamera(V(-1.2, 1.0, 22.6).lerp(V(-1.9, 1.15, 21.6), sm(u)), tp.clone().add(V(-.2, 1.55, 0)), 46, .004);
+    caesar.set(tp.clone().add(V(0, .48, 0)), V(.6, 0, 1), { sitz: true, mund: { art: 'smile', smile: .8 }, halb: .55, look: [.2, 0], armV: [1.9 + Math.sin(t * 1.3) * .1, -1.6], itemV: 'becher', armH: [.9, -.2], lean: -.1 });
+    pir[0].set(tp.clone().add(V(-1.4, -.6, -.3)).setY(W.inselH(tp.x - 1.4, tp.z - .3)), V(1, 0, .3), { mund: { art: 'smile', smile: -.2 }, armV: [2.4, -.3], itemV: 'wedel', armH: [.2, -.2], schweiss: .6 });
+    pir[3].set(tp.clone().add(V(1.3, 0, .5)).setY(W.inselH(tp.x + 1.3, tp.z + .5)), V(-1, 0, -.2), { mund: { art: 'smile', smile: .3 }, armV: [1.4, -.6], itemV: 'traube', look: [-.4, -.2], lean: .1 });
+  } else if (t < S.s11) {
+    // Nacht: Party → SHHH → Stille
+    stimmung('nacht'); feuer(t, 1);
+    const sh = Wt(80) - .25, still = Wt(81) + .45;
+    const pp = [[-1.7, 16.6], [1.7, 16.4], [-.6, 17.5], [.7, 17.7]];
+    if (t < sh || t >= still) {
+      const frz = t >= still;
+      kamera(frz ? V(.4, 1.65, 21.6) : V(.3 + Math.sin(t) * .3, 1.75, 21.4 - (t - S.s10) * .25), V(0, 1.3, 15.5), 54, .003);
+      pir.forEach((p, i) => { const [x, z] = pp[i], b = Math.sin(t * 9 + i * 1.3);
+        const o = frz ? { mund: { art: 'o', auf: .5 }, augen: 'gross', schweiss: 1, armV: [2.2 - i * .3, -.8], armH: [1.6, -.6], look: [-.4, -.3] }
+          : { mund: { art: 'smile', smile: 1, auf: .5 + .3 * b }, augen: i % 2 ? 'zu' : 'normal', armV: [2.2 + b * .5, -.6], armH: [1.8 - b * .5, -.6], bob: -Math.abs(b) * 16, tilt: b * .1 };
+        p.set(I(x, z), V(-x, 0, 15 - z).normalize(), o, .9); });
+      kap.set(I(2.9, 15.4), V(-1, 0, 0), frz ? { mund: { art: 'o', auf: .6 }, augen: 'gross', armV: [1.0, -.3], schweiss: 1 } : { mund: { art: 'smile', smile: 1, auf: .6 + .3 * Math.sin(t * 8) }, armV: [1.6 + Math.sin(t * 8) * .5, -1.2], itemV: 'becher', bob: -Math.abs(Math.sin(t * 8)) * 12 }, .9);
+      if (frz) P(() => pop('...', 540, 520, t, still + .2, { px: 160, farbe: '#fff', dauer: 1.4, steig: 0 }));
+    } else {
+      const d = t - sh, zp = I(1.4, 12.0);
+      kamera(V(1.9, zp.y + 1.55, 15.0).lerp(V(1.75, zp.y + 1.55, 14.3), sm(d / .9)), zp.clone().add(V(0, 1.4, 0)), 44, .004);
+      caesar.set(zp, V(.2, 0, 1), { mund: { art: 'o', auf: .2 }, brauen: -1.4, wut: 1, rot: .5, augen: 'boese', armV: [2.15, -2.75], handV: 'finger', armH: [.3, -.3] }, .9);
+      P(() => pop('SHHH!', 540, 560, t, Wt(81) - .05, { px: 190, farbe: '#fff', dauer: 1.2, steig: 0, wackel: true }));
+    }
+  } else if (t < S.s12) {
+    // Gedichte vorlesen
+    const u = (t - S.s11) / (S.s12 - S.s11);
+    kamera(V(-.2, 1.9, 23.4).lerp(V(-.7, 1.9, 22.8), sm(u)), V(-2.1, 1.55, 17.0), 56, .003);
+    const fp = V(-3.5, FELS_TOP, 17.5), sp = Math.sin(t * 11);
+    caesar.set(fp, V(1, 0, -.1), { mund: { art: 'smile', smile: .2, auf: .3 + .3 * Math.abs(sp) }, halb: .3, armV: [2.0, -.9], itemV: 'rolle', armH: [2.6 + Math.sin(t * 3) * .2, .2], tilt: -.1 + Math.sin(t * 2) * .05, brauenHoch: 8 });
+    const sitz = [[-.8, 16.6], [.6, 16.8], [2.0, 17.0], [3.3, 17.3]];
+    pir.forEach((p, i) => { const [x, z] = sitz[i]; const o = [{ augen: 'schlaf', mund: { art: 'o', auf: .2 }, tilt: .35, lean: .1 }, { mund: { art: 'o', auf: .9 + .2 * Math.sin(t * 2) }, augen: 'zu', armV: [2.6, -.8] }, { halb: .7, mund: { art: 'smile', smile: -.4 }, tilt: -.2, armV: [2.0, -2.6] }, { halb: .5, mund: { art: 'smile', smile: -.3 }, look: [-.6, 0] }][i];
+      p.set(I(x, z).add(V(0, .1, 0)), V(-1, 0, 0), { sitz: true, armH: [.3, -.2], armV: [.4, -.3], ...o }); });
+    P(() => { const p = proj(I(-.8, 16.6).add(V(0, 2.0, 0))); pop('Zzz', p[0], p[1], t, S.s11 + .4, { px: 90, farbe: '#bfe3ff', dauer: 2.5, steig: 40 }); });
+  } else if (t < S.s13) {
+    // nicht geklatscht → BARBARIANS!
+    const schnitt = Wt(99) - .15, zur = Wt(103) + .55;
+    const sitz = [[-.8, 16.6], [.6, 16.8], [2.0, 17.0], [3.3, 17.3]];
+    const setPir = (frantic) => pir.forEach((p, i) => { const [x, z] = sitz[i], cp = Math.sin(t * (frantic ? 30 : 12) + i);
+      const o = (i === 1 && !frantic) ? { armV: [1.3, -2.0], armH: [1.3, -2.0], mund: { art: 'smile', smile: -.4 }, halb: .5, look: [.4, .2] }
+        : { armV: [1.5 + cp * .25, -1.7], armH: [1.5 - cp * .25, -1.7], mund: { art: 'smile', smile: .7, auf: .3 }, schweiss: frantic ? 1 : 0, augen: frantic ? 'gross' : 'normal', look: [-.6, -.1] };
+      p.set(I(x, z).add(V(0, .1, 0)), V(-1, 0, 0), { sitz: true, ...o }); });
+    if (t < schnitt) {
+      const u = (t - S.s12) / (schnitt - S.s12);
+      kamera(V(1.3, 1.5, 21.2).lerp(V(1.0, 1.45, 20.4), sm(u)), V(1.1, 1.3, 16.9), 44, .004);
+      setPir(false);
+      caesar.set(V(-3.5, FELS_TOP, 17.5), V(1, 0, -.1), { mund: { art: 'smile', smile: .9 }, armV: [1.4, -1.1], itemV: 'rolle', armH: [1.3, -1.5], look: [.6, 0] });
+      P(() => { const p = proj(I(.6, 16.8).add(V(0, 2.25, 0))); pop('...', p[0], p[1], t, Wt(97), { px: 110, farbe: '#fff', dauer: 1.2, steig: 0 }); });
+    } else if (t < zur) {
+      const d = t - schnitt, fp = V(-3.5, FELS_TOP, 17.5);
+      kamera(V(-1.2, fp.y + 1.55, 20.2).lerp(V(-1.6, fp.y + 1.55, 19.6), sm(d / 1.5)), fp.clone().add(V(0, 1.45, 0)), 44, .005);
+      const brl = ss((t - Wt(102)) / .2);
+      caesar.set(fp, V(1, 0, .2), { mund: { art: 'schrei', auf: .6 + .5 * brl + .1 * Math.sin(t * 16) }, brauen: -1.5, wut: 1, rot: .4 + .5 * brl, augen: 'boese', armV: [1.9, -.3], handV: 'finger', armH: [2.3 + Math.sin(t * 14) * .2, -.2], itemH: 'rolle', bob: Math.sin(t * 30) * 4 * brl });
+      P(() => pop('BARBARIANS!', 540, 520, t, Wt(103), { px: 150, farbe: '#ff4b4b', dauer: 1.3, steig: 0, wackel: true }));
+      if (t > Wt(103)) shake = .025 * Math.exp(-(t - Wt(103)) * 4);
+    } else {
+      const d = t - zur;
+      kamera(V(1.6, 1.45, 20.0).lerp(V(1.2, 1.45, 19.4), sm(d / 1.2)), V(1.0, 1.25, 16.9), 42, .005);
+      setPir(true);
+    }
+  } else if (t < S.s14) {
+    // Versprechen: kreuzigen
+    const zoom = Wt(115) - .1, fp = V(-3.5, FELS_TOP, 17.5);
+    const sitz = [[-.8, 16.6], [.6, 16.8], [2.0, 17.0], [3.3, 17.3]];
+    if (t < zoom) {
+      const u = (t - S.s13) / (zoom - S.s13);
+      kamera(V(2.8, 1.8, 22.2).lerp(V(.5, 1.8, 22.6), sm(u)), V(lerp(2.6, -2.5, sm(u)), 1.5, 16.9), 46, .003);
+      const ziel = Math.floor(cl(u) * 4.99), wd = Math.sin(t * 10);
+      caesar.set(fp, V(1, 0, -.1), { mund: { art: 'smile', smile: .8, auf: .25 + .2 * Math.abs(Math.sin(t * 9)) }, halb: .3, armV: [1.6 + wd * .1, -.2], handV: 'finger', armH: [.3, -.2], look: [.6, .1] });
+      pir.forEach((p, i) => { const [x, z] = sitz[i]; p.set(I(x, z).add(V(0, .1, 0)), V(-1, 0, 0), { sitz: true, mund: { art: 'smile', smile: 1, auf: i === ziel - 1 ? .5 : .2 }, armV: [.5, -.3], armH: [.3, -.2], look: [-.6, 0], halb: .2 }); });
+    } else {
+      const d = t - zoom;
+      kamera(V(-1.5, fp.y + 1.5, 20.0).lerp(V(-2.6, fp.y + 1.5, 18.9), sm(d / 1.2)), fp.clone().add(V(0, 1.5, 0)), 40, .006);
+      caesar.set(fp, V(1, 0, .3), { mund: { art: 'grinsen' }, augen: 'boese', brauen: -.8, armV: [.5, -.3], armH: [.3, -.2], look: [.9, .1], tilt: -.06 });
+      rotv = .55 * ss(d / .25) * (1 - ss((d - 1.2) / .4)); vig = .45;
+    }
+  } else if (t < S.s15) {
+    // Piraten lachen sich kaputt
+    const u = (t - S.s14) / (S.s15 - S.s14), a = lerp(.3, -.4, sm(u));
+    kamera(V(-1 + Math.sin(a) * 7, 2.1, 17 + Math.cos(a) * 7), V(-.5, 1.1, 16.6), 50, .003);
+    const fp = V(-3.5, FELS_TOP, 17.5);
+    caesar.set(fp, V(1, 0, .3), { mund: { art: 'smile', smile: .5 }, halb: .5, armV: [1.3, -2.0], armH: [1.3, -2.0], look: [.5, .1] });
+    const sitz = [[-.8, 16.6], [.6, 16.8], [2.0, 17.0], [3.3, 17.3]];
+    pir.forEach((p, i) => { const [x, z] = sitz[i], la = Math.abs(Math.sin(t * 11 + i)); p.set(I(x, z).add(V(0, .1, 0)), V(-1, 0, 0), { sitz: true, zappeln: true, mund: { art: 'smile', smile: 1, auf: .7 + la * .3 }, augen: 'zu', traenen: .9, armV: [1.0 + la * .8, -1.3], armH: [.9 - la * .3, -1.4], lean: -.3 * la - .1 + (i % 2) * .5 * la, bob: -la * 12, tilt: -.15 * la }); });
+    kap.set(I(4.6, 16.0), V(-1, 0, 0), { mund: { art: 'smile', smile: 1, auf: .9 }, augen: 'zu', traenen: 1, armV: [.9, -1.6], armH: [.8, -1.6], lean: -.25, bob: -Math.abs(Math.sin(t * 10)) * 18 });
+    P(() => { pop('HAHAHA', 300, 470, t, S.s14 + .1, { px: 120, farbe: '#fff', dauer: 2.0, steig: 20, rot: -.15, wackel: true }); pop('HAHA', 780, 650, t, S.s14 + .5, { px: 110, farbe: '#fff', dauer: 1.6, steig: 20, rot: .12, wackel: true }); });
+  } else if (t < S.s16) {
+    // Lösegeld kommt, Caesar frei
+    const mitte = Wt(128) - .1;
+    W.schwimm(boot, 1.5, 26.2, 1.25, t, .25);
+    truhe.visible = true; truhe.position.copy(I(0.5, 22.5)); truhe.rotation.y = .2;
+    if (t < mitte) {
+      const d = t - S.s15, auf = ss((d - .5) / .5);
+      truhe.userData.deckel.rotation.x = -auf * 1.9; silberLicht.intensity = auf * 6;
+      kamera(V(1.6, 1.5, 25.6).lerp(V(1.3, 1.45, 25.0), sm(d / 1.8)), truhe.position.clone().add(V(-.3, .9, -.6)), 46, .004);
+      kap.set(I(-.1, 21.7), V(.4, 0, 1), { mund: { art: 'smile', smile: 1, auf: .7 }, augen: auf > .5 ? 'gross' : 'normal', armV: [2.4, -.3], armH: [2.3, -.3], brauenHoch: 10 });
+      pir[0].set(I(-1.4, 21.4), V(.6, 0, 1), { mund: { art: 'smile', smile: 1, auf: .5 }, armV: [2.6, -.5], armH: [2.4, -.4] });
+      pir[2].set(I(1.9, 21.2), V(-.4, 0, 1), { mund: { art: 'o', auf: .8 }, augen: 'gross', armV: [1.8, -1.4] });
+      beg[0].set(I(1.8, 23.8), V(-.5, 0, -1), { mund: { art: 'smile', smile: .4 }, armV: [.5, -.3] });
+      if (auf > .4) P(() => muenzen(...proj(truhe.position.clone().add(V(0, .7, 0))), t, mitte - .5, 8));
+    } else {
+      const d = t - mitte, k = cl(d / 1.6);
+      kamera(V(7, 1.9, 24.5), V(1, 1.1, 24), 48, .003);
+      const cpos = I(-1.5, 21).lerp(I(1.0, 25.6), k);
+      caesar.set(cpos, V(1, 0, .8), { walk: k < 1 ? 1 : 0, phase: t * 8.5, bob: k < 1 ? -Math.abs(Math.sin(t * 8.5)) * 12 : 0, mund: { art: 'smile', smile: .9 }, halb: .3, armV: [k > .55 ? 2.7 + Math.sin(t * 9) * .2 : Math.sin(t * 8.5) * .4, k > .55 ? .3 : -.2], armH: [-Math.sin(t * 8.5) * .3, -.2], look: [.5, 0] });
+      kap.set(I(-.5, 21.4), V(.7, 0, .6), { mund: { art: 'smile', smile: 1, auf: .4 }, armV: [2.6 + Math.sin(t * 9) * .2, .3], armH: [.4, -.2] });
+      pir[1].set(I(-2.4, 20.8), V(.7, 0, .6), { mund: { art: 'smile', smile: 1, auf: .3 }, armV: [2.6 + Math.sin(t * 8) * .2, .3] });
+      beg[0].set(boot.localToWorld(V(-.8, .1, 0)), V(-1, 0, -.4), { sitz: true, keinBlob: true, mund: { art: 'smile', smile: .5 }, armV: [.5, -.3] });
+    }
+  } else if (t < S.s16b) {
+    // Flotte
+    const zw = Wt(142) - .3;
+    for (let i = 0; i < 4; i++) flotte[i].visible = true;
+    const fx = -160 + t * 2.0;
+    const form = [[0, 0], [-14, -10], [-14, 10], [-28, 0]];
+    form.forEach(([dx, dz], i) => { W.schwimm(flotte[i], fx + dx * 1.3 + (t - S.s16) * 9, 120 + dz * 1.3, 0, t, .55); W.rudern(flotte[i], t + i, 2.2); bugGischt(flotte[i], t + i * .3, 1.2); });
+    if (t < zw) {
+      const d = t - S.s16, l = flotte[0].position;
+      kamera(V(l.x + 22 - d * 4, 4.5 - d * .8, l.z + 30), V(l.x - 10, 2.5, l.z), 50, .0015);
+      speedlines(t, .7);
+    } else {
+      const d = t - zw, cp = deck(flotte[0], 6.0, 0);
+      kamera(V(cp.x + 4.2, cp.y + 1.5, cp.z + 3.4).lerp(V(cp.x + 3.6, cp.y + 1.5, cp.z + 2.7), sm(d / 2)), cp.clone().add(V(0, 1.4, 0)), 46, .003);
+      caesar.set(cp, V(1, 0, 0), { mund: { art: 'smile', smile: .1 }, augen: 'boese', brauen: -.9, armV: [2.0, -.1], handV: 'finger', armH: [.3, -.2], look: [.6, 0] });
+      [[3.6, 1.0], [3.0, -1.1], [1.6, .2]].forEach(([x, z], i) => sol[i].set(deck(flotte[0], x, z), V(1, 0, 0), { mund: { art: 'smile', smile: .0 }, augen: 'boese', armV: [1.0, -.5], itemV: 'schild', armH: [.3, -.2] }));
+      speedlines(t, .5);
+    }
+  } else if (t < S.s17) {
+    // Gefangennahme am Strand
+    const d = t - S.s16b;
+    flotte[0].visible = flotte[1].visible = true;
+    W.schwimm(flotte[0], 5, 35, Math.PI / 2 + .3, t, .55); W.schwimm(flotte[1], -10, 40, Math.PI / 2 + .1, t, .55);
+    kamera(V(7.5, 1.7, 20.5).lerp(V(7.0, 1.7, 19.8), sm(d / 2)), V(0, 1.3, 19.6), 48, .003);
+    const pp = [[-2.0, 18.0], [-.6, 17.4], [.8, 17.8], [2.2, 17.2]];
+    pir.forEach((p, i) => { const [x, z] = pp[i]; p.set(I(x, z), V(0, 0, 1), { mund: { art: 'schrei', auf: .8 }, augen: 'gross', schweiss: 1, armV: [2.9, .2], armH: [2.8, .2], bob: Math.sin(t * 20 + i) * 3 }); });
+    kap.set(I(3.6, 17.8), V(-.2, 0, 1), { mund: { art: 'o', auf: 1 }, augen: 'gross', armV: [2.9, .2], armH: [2.8, .2], schweiss: 1 });
+    sol.forEach((s, i) => { const k = cl((d - i * .15) / 1.1); s.set(I(-1.5 + i * 2, 23.5 - k * 2.6), V(0, 0, -1), { walk: k < 1 ? 1 : 0, phase: t * 8 + i, mund: { art: 'smile', smile: 0 }, augen: 'boese', brauen: -.8, armV: [1.0, -.5], itemV: 'schild', armH: [.4, -.2] }); });
+    P(() => pop('!!!', 540, 480, t, S.s16b + .1, { px: 170, farbe: '#ff4b4b', dauer: 1.0, steig: 0, wackel: true }));
+  } else if (t < S.s18) {
+    // Dämmerung: er hielt sein Versprechen (nur Silhouetten in der Ferne)
+    stimmung('abend'); kreuze.visible = true;
+    const u = (t - S.s17) / (S.s18 - S.s17);
+    W.schwimm(flotte[0], -4, 52, Math.PI / 2 + .05, t, .55); flotte[0].visible = true;
+    const cp = deck(flotte[0], 6.2, 0);
+    for (const w of flotte[0].userData.wanten || []) w.visible = false;
+    kamera(V(cp.x + .5, cp.y + 1.7, cp.z + 3.4).lerp(V(cp.x + .45, cp.y + 1.7, cp.z + 2.8), sm(u)), V(cp.x - 1.4, cp.y + 2.1, cp.z - 8), 46, .002, 8);
+    caesar.set(cp, V(0, 0, -1), { mund: { art: 'smile', smile: .0 }, augen: 'boese', armV: [.4, -.3], armH: [.3, -.2], silhouette: '#1a0f14' });
+    vig = .5;
+  } else {
+    // Schluss: Nahaufnahme, Grinsen
+    stimmung('abend');
+    for (const w of flotte[0].userData.wanten || []) w.visible = false;
+    const u = (t - S.s18) / (S.END - S.s18); W.schwimm(flotte[0], -4, 52, Math.PI / 2 + .05, t, .55); flotte[0].visible = true;
+    const cp = deck(flotte[0], 6.2, 0);
+    kamera(V(cp.x - 1.6, cp.y + 1.62, cp.z + 2.6).lerp(V(cp.x - 1.05, cp.y + 1.62, cp.z + 1.75), sm(u)), cp.clone().add(V(0, 1.18, 0)), 40, .006);
+    const wasnt = ss((t - Wt(161)) / .2);
+    caesar.set(cp, V(-.4, 0, 1), { mund: { art: 'grinsen' }, augen: 'boese', brauen: -.6 * (1 - wasnt), brauePlus: 26 * wasnt, armV: [.4, -.3], armH: [.3, -.2], look: [-.6, 0], tilt: .04 * wasnt });
+    fade = ss((t - (S.END - .55)) / .5); vig = .5;
+  }
+
+  if (shake) { cam.position.x += Math.sin(t * 91) * shake; cam.position.y += Math.cos(t * 77) * shake; cam.updateMatrixWorld(); }
+  const fokus = cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(8));
+  sun.target.position.copy(fokus); sun.position.copy(fokus).addScaledVector(SDIR, 70);
+  grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = flash; grade.uniforms.uRot.value = rotv; grade.uniforms.uFade.value = fade; grade.uniforms.uVig.value = vig;
+  composer.render();
+  for (const f of LATER) f();
+  untertitel(t);
+};
+await document.fonts.load('900 100px Inter');
+window.renderAt(0);
+window.ready = true;
+</script></body></html>

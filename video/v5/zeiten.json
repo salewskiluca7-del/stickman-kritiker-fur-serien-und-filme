@@ -1,0 +1,198 @@
+[
+ {
+  "nr": 1,
+  "text": "Was wäre, wenn dein gesamtes Leben nur ein Traum wäre?",
+  "stil": "normal",
+  "start": 0.0,
+  "ende": 3.82
+ },
+ {
+  "nr": 2,
+  "text": "Du wachst auf.",
+  "stil": "normal",
+  "start": 4.1,
+  "ende": 5.02
+ },
+ {
+  "nr": 3,
+  "text": "Ein ganz normaler Morgen.",
+  "stil": "normal",
+  "start": 5.46,
+  "ende": 6.6
+ },
+ {
+  "nr": 4,
+  "text": "Du frühstückst …",
+  "stil": "normal",
+  "start": 6.94,
+  "ende": 8.040000000000001
+ },
+ {
+  "nr": 5,
+  "text": "und willst zur Arbeit gehen.",
+  "stil": "normal",
+  "start": 8.06,
+  "ende": 9.54
+ },
+ {
+  "nr": 6,
+  "text": "Doch auf dem Weg zur Arbeit …",
+  "stil": "normal",
+  "start": 9.88,
+  "ende": 11.56
+ },
+ {
+  "nr": 7,
+  "text": "wirst du von einem Auto überfahren.",
+  "stil": "normal",
+  "start": 11.58,
+  "ende": 13.32
+ },
+ {
+  "nr": 8,
+  "text": "Alles wird dunkel um dich.",
+  "stil": "drama",
+  "start": 13.66,
+  "ende": 15.0
+ },
+ {
+  "nr": 9,
+  "text": "Das ist er also …",
+  "stil": "drama",
+  "start": 15.26,
+  "ende": 16.26
+ },
+ {
+  "nr": 10,
+  "text": "der Tod?",
+  "stil": "drama",
+  "start": 16.36,
+  "ende": 16.82
+ },
+ {
+  "nr": 11,
+  "text": "Plötzlich wird es wieder hell.",
+  "stil": "normal",
+  "start": 17.3,
+  "ende": 18.56
+ },
+ {
+  "nr": 12,
+  "text": "Du siehst ein Krankenhausbett vor dir …",
+  "stil": "normal",
+  "start": 18.86,
+  "ende": 21.02
+ },
+ {
+  "nr": 13,
+  "text": "und einen Spiegel.",
+  "stil": "normal",
+  "start": 21.04,
+  "ende": 22.26
+ },
+ {
+  "nr": 14,
+  "text": "Du siehst anders aus als sonst.",
+  "stil": "normal",
+  "start": 22.5,
+  "ende": 24.16
+ },
+ {
+  "nr": 15,
+  "text": "Wer ist das?",
+  "stil": "drama",
+  "start": 24.62,
+  "ende": 25.34
+ },
+ {
+  "nr": 16,
+  "text": "Eine Ärztin kommt herein.",
+  "stil": "normal",
+  "start": 25.78,
+  "ende": 27.34
+ },
+ {
+  "nr": 17,
+  "text": "Sie starrt dich an, als hätte sie einen Geist gesehen.",
+  "stil": "normal",
+  "start": 27.36,
+  "ende": 30.08
+ },
+ {
+  "nr": 18,
+  "text": "Sie sagt:",
+  "stil": "normal",
+  "start": 30.52,
+  "ende": 31.0
+ },
+ {
+  "nr": 19,
+  "text": "Sie lagen einunddreißig Jahre im Koma.",
+  "stil": "drama",
+  "start": 31.46,
+  "ende": 33.8
+ },
+ {
+  "nr": 20,
+  "text": "Dein Zuhause. Deine Freunde. Dein ganzes Leben.",
+  "stil": "normal",
+  "start": 34.16,
+  "ende": 37.44
+ },
+ {
+  "nr": 21,
+  "text": "Nichts davon ist je passiert.",
+  "stil": "drama",
+  "start": 37.94,
+  "ende": 39.26
+ },
+ {
+  "nr": 22,
+  "text": "Viele Patienten auf der Intensivstation erzählen später von Träumen, die sich echter angefühlt haben als die Wirklichkeit.",
+  "stil": "normal",
+  "start": 39.78,
+  "ende": 46.4
+ },
+ {
+  "nr": 23,
+  "text": "Du schaust aus dem Fenster.",
+  "stil": "normal",
+  "start": 46.82,
+  "ende": 48.1
+ },
+ {
+  "nr": 24,
+  "text": "Diese Welt hast du noch nie gesehen.",
+  "stil": "normal",
+  "start": 48.48,
+  "ende": 49.94
+ },
+ {
+  "nr": 25,
+  "text": "Da piept der Monitor. Immer schneller.",
+  "stil": "normal",
+  "start": 50.48,
+  "ende": 52.64
+ },
+ {
+  "nr": 26,
+  "text": "Alles wird wieder dunkel …",
+  "stil": "drama",
+  "start": 53.18,
+  "ende": 54.7
+ },
+ {
+  "nr": 27,
+  "text": "Du wachst auf.",
+  "stil": "normal",
+  "start": 55.08,
+  "ende": 55.959999999999994
+ },
+ {
+  "nr": 28,
+  "text": "Ein ganz normaler Morgen.",
+  "stil": "normal",
+  "start": 55.98,
+  "ende": 57.58
+ }
+]

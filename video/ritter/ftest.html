@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><body style="margin:0;background:#c8b89a"><canvas id="c" width="2560" height="1100"></canvas>
+<script type="module">
+import { figur, CW, CH } from './figur.js';
+const c = document.getElementById('c'), g = c.getContext('2d');
+const W1 = { a: '#e8b830', b: '#2f7a3a', teil: 'pfahl', tier: '#c4142a' };
+const L = [
+ { typ: 'ritter', wappen: W1, kette: true, armV: [1.6, -.3], itemV: 'schwert', armH: [1.2, -1.2], itemH: 'wschild', mund: { smile: .5 }, haar: '#4a2a18' },
+ { typ: 'ritter', wappen: { a: '#2a4a9a', b: '#f4efe2', teil: 'sparren' }, helm: 'topf', helmFarbe: '#2a4a9a', armV: [2.6, -.5], itemV: 'schwert', armH: [1.2, -1.2], itemH: 'wschild' },
+ { typ: 'ritter', wappen: { a: '#b3182a', b: '#f0c840', teil: 'balken' }, helm: 'nasal', armV: [1.4, -.1], itemV: 'lanze', armH: [.4, -.2], augen: 'boese' },
+ { typ: 'schmied', vollbart: true, hut: 'kappe', armV: [2.4, -.6], itemV: 'hammer', armH: [.6, -.4], haar: '#3a2418' },
+ { typ: 'bauer', hut: 'kappe', haar: '#6a4a2a', armV: [2.8, -.6], handV: 'fuenf', armH: [.3, -.2], mund: { art: 'o', auf: .4 } },
+ { typ: 'dame', armV: [.3, -.2], armH: [.3, -.2], mund: { smile: .6 } },
+ { typ: 'ritter', wappen: W1, kette: true, alt: true, vollbart: '#d8d4cc', haar: '#d8d4cc', armV: [.3, -.2], armH: [.3, -.2] },
+];
+L.forEach((o, i) => { const fc = document.createElement('canvas'); fc.width = CW; fc.height = CH; figur(fc.getContext('2d'), { t: 1, ...o }); g.drawImage(fc, i * 365 - 40, 0, 440, 440 * CH / CW); });
+window.ok = true;
+</script></body></html>

@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}#gl,#ov{position:absolute;left:0;top:0;width:720px;height:1280px}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<canvas id="gl"></canvas><canvas id="ov" width="1080" height="1920"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import * as W from './meer.js';
+import * as L from './welt.js';
+import { figur, CW, CH, OL } from './figur.js';
+
+const PR = window.PR ?? 1.5;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(PR); renderer.setSize(720, 1280, false);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(50, 720 / 1280, .15, 600);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ss = x => { x = cl(x); return x * x * (3 - 2 * x); };
+const sm = x => { x = cl(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const blink = (t, o = 0) => { const p = (t + o) % 3.4; return p < .14 ? Math.sin(p / .14 * Math.PI) : 0; };
+
+// ---------- Licht
+const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04;
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 220 }); scene.add(sun, sun.target);
+const hemi = new THREE.HemisphereLight('#fff', '#888', 1); scene.add(hemi);
+const pm = new THREE.PMREMGenerator(renderer);
+const STIMMUNG = {};
+for (const [k, rot] of [['tag', -.9], ['abend', 3.14], ['nacht', 2.2]]) { const t = W.himmel(k); STIMMUNG[k] = { bg: t, env: pm.fromEquirectangular(t).texture, rot }; }
+const PRESET = {
+  abend: { h: 'abend', dir: V(-.3, .25, -.9), col: '#ff9a6a', i: 2.2, hs: '#7a6a9a', hg: '#3a2a30', hi: .9, fog: '#8a6a7a', fd: .012, exp: 1.05, env: .55 },
+  nachtstadt: { h: 'nacht', dir: V(.3, .6, .4), col: '#8aa0e0', i: .5, hs: '#3a4a7a', hg: '#151020', hi: .55, fog: '#1a1830', fd: .014, exp: 1.1, env: .3 },
+  klinik: { h: 'tag', dir: V(-.2, 1, .5), col: '#f4fff8', i: 2.0, hs: '#eef8f4', hg: '#6a6a5a', hi: 1.3, fog: '#d8e4e2', fd: .002, exp: 1.05, env: .45 },
+  tag: { h: 'tag', dir: V(.55, .7, .45), col: '#fff3dc', i: 3.0, hs: '#c4dcf5', hg: '#a89478', hi: 1.2, fog: '#cfdde8', fd: .006, exp: 1.05, env: .6 },
+  fluss: { h: 'nacht', dir: V(-.2, .5, -.8), col: '#7a6ab8', i: .45, hs: '#3a3266', hg: '#0a0812', hi: .45, fog: '#140f26', fd: .035, exp: 1.15, env: .25 },
+};
+scene.fog = new THREE.FogExp2('#cfe2ef', .003);
+let SDIR = V(0, 1, 0);
+function stimmung(k) {
+  const p = PRESET[k], s = STIMMUNG[p.h];
+  scene.background = s.bg; scene.environment = s.env; scene.backgroundRotation.set(0, s.rot, 0); scene.environmentRotation.set(0, s.rot, 0); scene.environmentIntensity = p.env;
+  sun.color.set(p.col); sun.intensity = p.i; hemi.color.set(p.hs); hemi.groundColor.set(p.hg); hemi.intensity = p.hi;
+  scene.fog.color.set(p.fog); scene.fog.density = p.fd; renderer.toneMappingExposure = p.exp; SDIR = p.dir.clone().normalize();
+}
+
+// ---------- Welt
+const H = L.welt(scene);
+const STADT = L.STADT, TISCH = L.TISCH, KLINIK = L.KLINIK, FLUSS = L.FLUSS;
+// ---------- 2D-Figuren
+let T = 0;
+class Figur {
+  constructor(typ, H, extra = {}) {
+    this.typ = typ; this.H = H; this.extra = extra;
+    this.c = document.createElement('canvas'); this.c.width = CW; this.c.height = CH; this.g = this.c.getContext('2d');
+    this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
+    const w = H * CW / CH, geo = new THREE.PlaneGeometry(w, H); geo.translate(0, H / 2 - H * .024, 0);
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, alphaTest: .08, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    this.mesh.castShadow = true;
+    this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.tex, alphaTest: .5 });
+    scene.add(this.mesh);
+    const bc = document.createElement('canvas'); bc.width = bc.height = 64; const bx = bc.getContext('2d'); const gr = bx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); bx.fillStyle = gr; bx.fillRect(0, 0, 64, 64);
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(.9, .5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false })); this.blob.rotation.x = -Math.PI / 2; scene.add(this.blob);
+  }
+  set(p, dir, o, tint = 1) {
+    p = p.clone(); o = { ...o };
+    const s = .86 * this.H / 1024;
+    let blobX = 0;
+    if (o.sitzAuf) { const { y, boden } = o.sitzAuf; o.sitz = true; o.bein = (y - boden) / s - 3; p.y = y - .8393 * this.H + 778 * s; o.boden = boden; o.bob = (o.bob ?? Math.sin(T * 2.3 + this.H * 5) * 3) * .5; blobX = 175 * s; }
+    this.mesh.visible = true; this.blob.visible = !o.keinBlob;
+    this.mesh.position.copy(p);
+    const dx = cam.position.x - p.x, dz = cam.position.z - p.z; this.mesh.rotation.y = Math.atan2(dx, dz);
+    const right = new THREE.Vector3(); cam.getWorldDirection(right); right.cross(cam.up).normalize();
+    const flip = dir.dot(right) < 0;
+    const fr = right.clone().multiplyScalar(flip ? -blobX : blobX);
+    this.blob.position.set(p.x + fr.x, (o.boden ?? p.y) + .015, p.z + fr.z); this.blob.scale.set(o.sitz ? 1.1 : 1, 1, 1);
+    this.g.clearRect(0, 0, CW, CH);
+    figur(this.g, { typ: this.typ, flip, t: T, blink: blink(T, this.H * 7), bob: Math.sin(T * 2.3 + this.H * 5) * 4, ...this.extra, ...o });
+    this.tex.needsUpdate = true; this.mesh.material.color.setScalar(tint);
+  }
+  hide() { this.mesh.visible = this.blob.visible = false; }
+}
+const arisu = new Figur('arisu', 1.85);
+const arisuP = new Figur('patient', 1.85, { strubbel: true });
+const joker = new Figur('joker', 2.15);
+const spieler = new Figur('patient', 1.8, { haar: '#7a4a2a' });
+const ALLE = [arisu, arisuP, joker, spieler];
+// ---------- Post
+const rtMS = new THREE.WebGLRenderTarget(720 * PR, 1280 * PR, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, rtMS); composer.setPixelRatio(PR); composer.setSize(720, 1280);
+composer.addPass(new RenderPass(scene, cam));
+const bokeh = new BokehPass(scene, cam, { focus: 5, aperture: .003, maxblur: .007 }); composer.addPass(bokeh);
+const bloom = new UnrealBloomPass(new THREE.Vector2(720, 1280), .4, .5, .95); composer.addPass(bloom);
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRot: { value: 0 }, uFade: { value: 0 }, uVig: { value: .62 }, uSepia: { value: 0 }, uMono: { value: 0 }, uFlashFarbe: { value: new THREE.Color(1, 1, 1) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uFlash, uRot, uFade, uVig, uSepia, uMono; uniform vec3 uFlashFarbe; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uT*37.)*43758.5453); }
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 q = vUv-.5; float r = length(q*vec2(1.,.75));
+      float v = smoothstep(.85,.25,r); c.rgb *= mix(uVig, 1., v);
+      float l = dot(c.rgb, vec3(.299,.587,.114)); vec3 sep = vec3(l)*vec3(1.12,.92,.66) + vec3(.03,.01,0.);
+      c.rgb = mix(c.rgb, sep, uSepia); c.rgb *= mix(1., mix(.55, 1., v), uSepia);
+      c.rgb = mix(c.rgb, c.rgb*vec3(1.3,.35,.3), uRot*(.35 + .65*smoothstep(.2,.8,r)));
+      c.rgb += (h(vUv*vec2(1080.,1920.))-.5)*(.012 + uSepia*.05);
+      { float lm = dot(c.rgb, vec3(.299,.587,.114)); vec2 px = vUv*vec2(1080.,1920.); vec2 cel = mod(px, 9.) - 4.5; float dotR = (1. - lm) * 5.2; float ht = smoothstep(dotR + .8, dotR - .8, length(cel)); float ink = lm > .78 ? 1. : (lm < .12 ? 0. : 1. - ht * .9); c.rgb = mix(c.rgb, vec3(ink) * vec3(1., .99, .96), uMono); }
+      c.rgb = mix(c.rgb, uFlashFarbe, uFlash); c.rgb *= 1.-uFade; gl_FragColor = c; }`
+}); composer.addPass(grade);
+composer.addPass(new OutputPass());
+
+// ---------- Overlay
+const ov = document.getElementById('ov'), o2 = ov.getContext('2d');
+const WORTE = await (await fetch('woerter.json')).json();
+const Wt = i => WORTE[i][1], We = i => WORTE[i][2];
+const GOLD = new Set(['Joker', 'Joker.', 'hidden', 'meaning...', 'hospital.', 'stopped', 'life', 'death.', 'cards.', 'away...', 'one.', 'manga,', 'card.', 'Arisu', 'dark', 'God.', 'Devil.', 'guide.', 'real', 'world.', 'ferryman', 'over.', 'waiting', 'border.', 'three,', 'he?'])
+const UT_Y = 1290;
+const GRP = []; { let i = 0; while (i < WORTE.length) { const g = [i]; const Ln = s => s.replace(/[^\p{L}0-9]/gu, '').length;
+  if (i + 1 < WORTE.length && Ln(WORTE[i][0]) <= 4 && Ln(WORTE[i][0]) + Ln(WORTE[i + 1][0]) <= 11 && WORTE[i + 1][1] - WORTE[i][2] < .35 && !/[.,?!:…]$/.test(WORTE[i][0])) g.push(i + 1);
+  GRP.push(g); i += g.length; } }
+function untertitel(t) {
+  for (let k = GRP.length - 1; k >= 0; k--) {
+    const g = GRP[k], t0 = Wt(g[0]) - .04, ende = k + 1 < GRP.length ? Math.min(Wt(GRP[k + 1][0]) - .04, We(g[g.length - 1]) + .6) : We(g[g.length - 1]) + .6;
+    if (t < t0 || t > ende) continue;
+    const txt = g.map(i => WORTE[i][0].replace(/"/g, '').replace('1978.', '1978.')).join(' ');
+    const a = Math.min(1, (t - t0) / .09), s = .78 + .22 * (1 - Math.pow(1 - a, 3)) + Math.sin(Math.min(1, (t - t0) / .2) * Math.PI) * .06;
+    o2.save(); o2.translate(540, UT_Y); o2.scale(s, s);
+    o2.font = '900 96px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+    const wd = o2.measureText(txt).width; if (wd > 960) { const f = 960 / wd; o2.scale(f, f); }
+    o2.lineWidth = 22; o2.strokeStyle = '#000'; o2.shadowColor = 'rgba(0,0,0,.45)'; o2.shadowBlur = 18; o2.shadowOffsetY = 6; o2.strokeText(txt, 0, 0); o2.shadowColor = 'transparent';
+    const gold = g.some(i => GOLD.has(WORTE[i][0]));
+    o2.fillStyle = gold ? '#ffd23f' : '#fff'; o2.fillText(txt, 0, 0); o2.restore(); break;
+  }
+}
+function proj(v) { const p = v.clone().project(cam); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; }
+function backOut(d, T0 = .18) { const a = Math.min(1, d / T0); return 1 + 2.2 * Math.pow(a - 1, 3) + 1.4 * Math.pow(a - 1, 2); }
+function pop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.4; if (d < 0 || d > D) return;
+  const back = backOut(d), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y - d * (opt.steig ?? 30)); o2.rotate((opt.rot || 0) + (opt.wackel ? Math.sin(d * 30) * .05 : 0)); o2.scale(back * (opt.s || 1), back * (opt.s || 1));
+  o2.font = `900 ${opt.px || 150}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+  const wd = o2.measureText(txt).width; if (wd > 1000) { o2.scale(1000 / wd, 1000 / wd); }
+  o2.lineWidth = opt.lw || 26; o2.strokeStyle = opt.rand || OL; o2.strokeText(txt, 0, 0); o2.fillStyle = opt.farbe || '#ffd23f'; o2.fillText(txt, 0, 0);
+  o2.restore();
+}
+function stempelPop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.6; if (d < 0 || d > D) return;
+  const k = cl(d / .12), sc = lerp(2.2, 1, k * k) * (opt.s || 1), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade * (.4 + .6 * k); o2.translate(x, y); o2.rotate(opt.rot ?? -.22); o2.scale(sc, sc);
+  o2.font = `900 ${opt.px || 130}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle';
+  const w = o2.measureText(txt).width + 70, h = (opt.px || 130) * 1.25, col = opt.farbe || '#e02a2a';
+  if (w > 1000 / sc) { const f = 1000 / sc / w; o2.scale(f, f); }
+  o2.lineWidth = 16; o2.strokeStyle = OL; o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, 18); o2.stroke();
+  o2.lineWidth = 10; o2.strokeStyle = col; o2.stroke();
+  o2.lineWidth = 18; o2.lineJoin = 'round'; o2.strokeStyle = OL; o2.strokeText(txt, 0, 6); o2.fillStyle = col; o2.fillText(txt, 0, 6);
+  if (opt.durch) { const k2 = cl(opt.durch); o2.lineCap = 'round'; o2.lineWidth = 30; o2.strokeStyle = OL; o2.beginPath(); o2.moveTo(-w / 2 - 20, 30); o2.lineTo(-w / 2 - 20 + (w + 40) * k2, -30); o2.stroke(); o2.lineWidth = 18; o2.strokeStyle = '#ffd23f'; o2.stroke(); }
+  o2.restore();
+}
+function speedlines(t, st, y0 = 120, y1 = 1770) {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .5 * st; o2.strokeStyle = '#fff'; o2.lineCap = 'round';
+  for (let i = 0; i < 30; i++) { const r = Math.sin(i * 91.7) * .5 + .5, y = y0 + r * (y1 - y0), ph = (t * 3.2 + i * .137) % 1, x = 1250 - ph * 1600, l = 160 + (i % 5) * 80; o2.lineWidth = 3 + (i % 3) * 2; o2.beginPath(); o2.moveTo(x, y); o2.lineTo(x + l, y); o2.stroke(); }
+  o2.restore();
+}
+function zoomlinien(x, y, t, st, col = '#fff') {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .45 * st; o2.fillStyle = col;
+  for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2 + Math.sin(i * 7.1) * .05, r0 = 430 + ((t * 900 + i * 53) % 260), r1 = r0 + 220 + (i % 4) * 60, w = .012;
+    o2.beginPath(); o2.moveTo(x + Math.cos(a - w) * r0, y + Math.sin(a - w) * r0); o2.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); o2.lineTo(x + Math.cos(a + w) * r0, y + Math.sin(a + w) * r0); o2.fill(); }
+  o2.restore();
+}
+// Dosis-Messgerät
+function box2(txt, a, x = 540, y = 300, bg = '#2a2440', px = 96, farbe = '#ffd23f') {
+  if (a <= 0) return;
+  o2.save(); o2.globalAlpha = Math.min(1, a); o2.translate(x, y); const b = .85 + .15 * Math.min(1, a); o2.scale(b, b);
+  o2.font = `900 ${px}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round'; let w = o2.measureText(txt).width + 90; const h = px * 1.5;
+  if (w > 1020) { o2.scale(1020 / w, 1020 / w); }
+  o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, 36); o2.fillStyle = bg; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.lineWidth = 18; o2.strokeText(txt, 0, 6); o2.fillStyle = farbe; o2.fillText(txt, 0, 6); o2.restore();
+}
+function herz(x, y, s, t, t0, D, schlag) {
+  const d = t - t0; if (d < 0 || d > D) return; const b = backOut(d, .2), fade = Math.min(1, (D - d) / .25);
+  const p = schlag ? 1 + .12 * Math.max(0, Math.sin(t * 7.5)) ** 8 : 1;
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y); o2.scale(b * s * p, b * s * p);
+  o2.beginPath(); o2.moveTo(0, 70); o2.bezierCurveTo(-150, -20, -80, -130, 0, -60); o2.bezierCurveTo(80, -130, 150, -20, 0, 70); o2.fillStyle = schlag ? '#e0303a' : '#7a6a70'; o2.fill(); o2.lineWidth = 12; o2.strokeStyle = OL; o2.stroke();
+  if (!schlag) { o2.strokeStyle = OL; o2.lineWidth = 8; o2.beginPath(); o2.moveTo(-10, -50); o2.lineTo(10, -10); o2.lineTo(-12, 20); o2.lineTo(6, 55); o2.stroke(); }
+  o2.restore();
+}
+function heiligenschein(x, y, s, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(x, y); o2.scale(s, s); o2.shadowColor = '#ffe680'; o2.shadowBlur = 40; o2.lineWidth = 22; o2.strokeStyle = '#ffe680'; o2.beginPath(); o2.ellipse(0, 0, 130, 34, 0, 0, 7); o2.stroke(); o2.shadowBlur = 0; o2.lineWidth = 6; o2.strokeStyle = '#fff6c0'; o2.stroke(); o2.restore(); }
+function hoerner(x, y, s, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(x, y); o2.scale(s, s); o2.lineJoin = 'round';
+  for (const sx of [-1, 1]) { o2.beginPath(); o2.moveTo(sx * 60, 20); o2.quadraticCurveTo(sx * 150, -20, sx * 140, -150); o2.quadraticCurveTo(sx * 110, -40, sx * 20, 0); o2.closePath(); o2.fillStyle = '#c8262c'; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke(); } o2.restore(); }
+function mangaRahmen(t, t0) { // Panel-Rahmen + Kasten "MANGA"
+  const a = ss((t - t0) / .2); if (a <= 0) return;
+  o2.save(); o2.globalAlpha = a; o2.lineWidth = 22; o2.strokeStyle = '#111'; o2.strokeRect(40, 150, 1000, 1500);
+  o2.fillStyle = '#fbfaf6'; o2.fillRect(0, 0, 1080, 150); o2.fillRect(0, 1650, 1080, 270); o2.fillRect(0, 0, 40, 1920); o2.fillRect(1040, 0, 40, 1920);
+  o2.translate(90, 190); o2.rotate(-.04); o2.fillStyle = '#111'; o2.fillRect(0, 0, 330, 110); o2.fillStyle = '#fbfaf6'; o2.font = '900 80px Inter'; o2.textBaseline = 'middle'; o2.fillText('MANGA', 22, 58);
+  o2.restore();
+}
+function glitch(t, st) { if (st <= 0) return; o2.save(); for (let i = 0; i < 10; i++) { const y = (Math.sin(i * 91.7 + Math.floor(t * 20) * 3.1) * .5 + .5) * 1920, h = 8 + (i % 4) * 14; o2.globalAlpha = .35 * st; o2.fillStyle = i % 2 ? '#c88aff' : '#3ad8ff'; o2.fillRect(0, y, 1080, h); } o2.restore(); }
+// ---------- Hilfen
+function kamera(pos, ziel, fov = 50, ap = .003, fokus) { if (window.CAMFIX) { pos = window.CAMFIX[0]; ziel = window.CAMFIX[1]; fokus = 8; fov = 50; } cam.position.copy(pos); cam.lookAt(ziel); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); bokeh.uniforms.focus.value = fokus ?? pos.distanceTo(ziel); bokeh.uniforms.aperture.value = ap; }
+function bahn(pts, u) { return new THREE.CatmullRomCurve3(pts).getPoint(cl(u)); }
+const LATER = []; const P = f => LATER.push(f);
+function geh(a, b, t, t0, dur) { const u = cl((t - t0) / dur), k = ss(u); const p = a.clone().lerp(b, k); const v = u > 0 && u < 1 ? Math.min(1, Math.sin(u * Math.PI) * 2.2) : 0; return { p, walk: v, phase: (t - t0) * 7.5, fertig: u >= 1 }; }
+const Wp = (o, x, y, z) => V(o.x + x, o.y + y, o.z + z);
+const S = {};
+[20, 33, 41, 50, 70, 79, 90, 101, 111, 125, 133, 145, 152, 163, 172].forEach((w, i) => S['s' + (i + 2)] = Wt(w) - .2);
+S.END = We(WORTE.length - 1) + 1.3;
+window.S = S; window.CAM = cam;
+const UY = .3; // Uferhöhe
+const kopf = (f, p) => p.clone().add(V(0, f.H * .8, 0));
+const JK = H.karten.find(k => k.joker);
+
+window.renderAt = function (t) {
+  T = t; o2.clearRect(0, 0, 1080, 1920); LATER.length = 0;
+  let flash = 0, rotv = 0, fade = 0, shake = 0, vig = .6, mono = 0, windT = -1, screenAn = 0, windSt = 0; grade.uniforms.uFlashFarbe.value.setRGB(1, 1, 1);
+  for (const f of ALLE) f.hide();
+  H.boot.position.set(0, 0, -2.6); H.boot.rotation.set(0, 0, 0); H.stab.visible = false; H.laternenLicht.intensity = 8;
+  let ekg = 'puls', kartenDreh = null;
+  stimmung('abend');
+  const std0 = { armV: [.3, -.2], armH: [.3, -.2] };
+
+  if (t < S.s2) {
+    // HOOK: Fahrt durch die leere Stadt auf die riesige Joker-Karte zu
+    const u = sm(t / 4.2);
+    const ap = Wp(STADT, .8, 0, -5.5);
+    const pos = bahn([V(7, 1.7, 16), V(4, 1.5, 6), V(1.8, 1.25, -.5)], u);
+    kamera(pos, V(lerp(1, .4, u), lerp(5.2, 3.4, u), -10), lerp(55, 48, u), .0012, pos.distanceTo(ap));
+    arisu.set(ap, V(-.3, 0, -1), { ...std0, look: [-.2, -.9], mund: { art: 'o', auf: .15 }, augen: t > Wt(13) ? 'gross' : 'normal' });
+    P(() => { if (t > Wt(13) - .1) pop('HIDDEN MEANING?', 540, 330, t, Wt(13) - .1, { px: 110, dauer: S.s2 - Wt(13) + .1, steig: 4, farbe: '#d8a8ff' }); });
+    screenAn = 0;
+  } else if (t < S.s3) {
+    // Krankenhaus: die Spieler wachen auf
+    stimmung('klinik');
+    const u = (t - S.s2) / (S.s3 - S.s2);
+    const ap = Wp(KLINIK, 0, 0, -1.3), sp = Wp(KLINIK, -2.6, 0, -1.3);
+    const pos = V(KLINIK.x - .9, 1.6, 4.4).lerp(V(KLINIK.x - 1.0, 1.55, 3.7), sm(u)); kamera(pos, V(KLINIK.x - 1.3, 1.05, -1.3), 56, .002, pos.distanceTo(ap));
+    const wach = ss((t - Wt(28)) / .5);
+    arisuP.set(ap, V(.3, 0, 1), { sitzAuf: H.HO_SITZ, augen: wach > .5 ? 'normal' : 'zu', halb: (1 - wach) * .6, look: [lerp(0, -.6, ss((t - Wt(32)) / .4)), 0], armV: [.6, -.5], armH: [.6, -.4], mund: { art: 'o', auf: .1 * wach }, brauen: .4 * wach });
+    spieler.set(sp, V(.5, 0, 1), { sitzAuf: H.HO_SITZ, augen: t > Wt(30) ? 'normal' : 'zu', look: [.6, 0], armV: [.6, -.5], armH: [2.3, -2.6], mund: { smile: -.2 } });
+    P(() => { if (t > Wt(24) - .1) box2('SEASON 2 · FINALE', ss((t - Wt(24) + .1) / .2) * (1 - ss((t - S.s3 + .25) / .2)), 540, 300, '#2a2440', 80); });
+  } else if (t < S.s4) {
+    // Herzen standen still
+    stimmung('klinik');
+    const u = (t - S.s3) / (S.s4 - S.s3);
+    const mon = Wp(KLINIK, 1.35, 1.45, -1.85);
+    const pos = V(KLINIK.x + .75, 1.5, -.3).lerp(V(KLINIK.x + .95, 1.48, -.75), sm(u)); kamera(pos, mon, 40, .006, pos.distanceTo(mon));
+    arisuP.set(Wp(KLINIK, 0, 0, -1.3), V(.3, 0, 1), { sitzAuf: H.HO_SITZ, look: [.6, 0], ...std0 });
+    ekg = t < Wt(40) + .25 ? 'flach' : 'puls';
+    P(() => { herz(540, 520, 1.1, t, Wt(36) - .1, S.s4 - Wt(36) + .1, ekg === 'puls'); if (t > Wt(36) - .1 && ekg === 'flach') pop('STOPPED', 540, 760, t, Wt(36) - .1, { px: 100, farbe: '#ff5a4a', dauer: Wt(40) - Wt(36) + .35, steig: 0 }); });
+    vig = .5;
+  } else if (t < S.s5) {
+    // zwischen Leben und Tod: der Fluss
+    stimmung('fluss');
+    const u = (t - S.s4) / (S.s5 - S.s4);
+    const ap = Wp(FLUSS, 0, UY, 2.4);
+    const pos = V(FLUSS.x + .9, 1.0, 7.5).lerp(V(FLUSS.x + .7, 1.2, 6.2), sm(u)); kamera(pos, V(FLUSS.x - .6, 2.2, -30), 50, .0015, pos.distanceTo(ap));
+    arisuP.set(ap, V(0, 0, -1), { ...std0, look: [.2, -.4], mund: { art: 'o', auf: .1 } });
+    P(() => { if (t > Wt(47) - .1) pop('LIFE', ...proj(Wp(FLUSS, 0, 6, -80)), t, Wt(47) - .1, { px: 120, farbe: '#fff2c0', dauer: S.s5 - Wt(47) + .1, steig: 2 });
+      if (t > Wt(49) - .1) pop('DEATH', 540, 1560, t, Wt(49) - .1, { px: 120, farbe: '#b08aff', dauer: S.s5 - Wt(49) + .1, steig: 2 }); });
+  } else if (t < S.s6) {
+    // Tisch voller Karten – der Wind – nur der Joker bleibt
+    stimmung('tag');
+    windT = t - Wt(61) + .1; windSt = ss((t - Wt(61)) / .3);
+    const nah = Wt(66) - .15;
+    const jp = Wp(TISCH, JK.p.x, .79, JK.p.z);
+    if (t < nah) {
+      const u = (t - S.s5) / (nah - S.s5);
+      const pos = V(TISCH.x + 1.7, 1.75, 2.1).lerp(V(TISCH.x + 1.0, 1.4, 1.2), sm(u)); kamera(pos, V(TISCH.x, .8, 0), 46, .003, pos.distanceTo(V(TISCH.x, .8, 0)));
+      shake = windSt * .006;
+    } else {
+      const u = (t - nah) / (S.s6 - nah);
+      const pos = jp.clone().add(V(.25, lerp(.55, .38, sm(u)), .35)); kamera(pos, jp, lerp(40, 30, sm(u)), .008, pos.distanceTo(jp));
+      P(() => { if (t > Wt(69) - .1) pop('THE JOKER', 540, 330, t, Wt(69) - .1, { px: 120, farbe: '#d8a8ff', dauer: S.s6 - Wt(69) + .1, steig: 2 }); });
+    }
+  } else if (t < S.s7) {
+    // In der Serie erfahren wir es nie
+    stimmung('tag'); windT = 99;
+    const u = (t - S.s6) / (S.s7 - S.s6);
+    const ap = Wp(TISCH, -.9, 0, .6);
+    const pos = V(TISCH.x + .9, 1.5, 3.2).lerp(V(TISCH.x + .6, 1.45, 2.6), sm(u)); kamera(pos, V(TISCH.x - .6, 1.1, .5), 46, .002, pos.distanceTo(ap));
+    arisu.set(ap, V(1, 0, -.3), { armV: [.3, -.2], armH: [lerp(.3, 2.4, ss((t - Wt(73)) / .4)), lerp(-.2, -2.8, ss((t - Wt(73)) / .4))], look: [.5, .6], brauen: .8, mund: { smile: -.2 } });
+    P(() => { if (t > Wt(74) - .1) pop('?', 330, 600, t, Wt(74) - .1, { px: 220, farbe: '#fff', dauer: S.s7 - Wt(74), steig: 0, wackel: true }); if (t > Wt(76)) pop('?', 760, 520, t, Wt(76), { px: 160, farbe: '#fff', dauer: S.s7 - Wt(76), steig: 0, wackel: true }); });
+  } else if (t < S.s8) {
+    // Aber im Manga … (Schwarz-Weiß, Raster, Panel)
+    stimmung('fluss'); mono = 1;
+    const u = (t - S.s7) / (S.s8 - S.s7);
+    const jp = Wp(FLUSS, .6, UY, 1.2);
+    const pos = V(FLUSS.x - .4, 1.5, 6.0).lerp(V(FLUSS.x - .1, 1.6, 4.8), sm(u)); kamera(pos, kopf(joker, jp).add(V(0, -.4, 0)), 44, .002, pos.distanceTo(jp));
+    joker.set(jp, V(-1, 0, .3), { ...std0, gluehen: 1, mund: { art: 'grinsen' }, look: [-.5, 0] });
+    P(() => { mangaRahmen(t, S.s7); if (t > Wt(86) - .1) pop('NOT JUST A CARD', 540, 1480, t, Wt(86) - .1, { px: 96, farbe: '#fff', dauer: S.s8 - Wt(86) + .1, steig: 2 }); });
+  } else if (t < S.s9) {
+    // Arisu entscheidet sich fürs Leben – geht zum Wasser
+    stimmung('fluss');
+    const u = (t - S.s8) / (S.s9 - S.s8);
+    const w = geh(Wp(FLUSS, 0, UY, 4.6), Wp(FLUSS, 0, UY, 1.6), t, S.s8 + .2, 2.6);
+    const pos = V(FLUSS.x + .9, 1.4, 7.8).lerp(V(FLUSS.x + .7, 1.5, 6.4), sm(u)); kamera(pos, V(FLUSS.x - .1, 1.8, -20), 48, .002, pos.distanceTo(w.p));
+    arisuP.set(w.p, V(0, 0, -1), { walk: w.walk, phase: w.phase, armV: [.3 + Math.sin(w.phase) * .25, -.2], armH: [.3 - Math.sin(w.phase) * .25, -.2], look: [.2, -.3] });
+    P(() => { if (t > Wt(97) - .1) pop('BACK TO LIFE', 540, 330, t, Wt(97) - .1, { px: 110, farbe: '#fff2c0', dauer: S.s9 - Wt(97) + .1, steig: 3 }); });
+  } else if (t < S.s10) {
+    // an einem dunklen Ort trifft er den Joker
+    stimmung('fluss');
+    const u = (t - S.s9) / (S.s10 - S.s9);
+    const ap = Wp(FLUSS, -.5, UY, 2.6), jp = Wp(FLUSS, .9, UY, .9);
+    const pos = bahn([V(FLUSS.x - 2.6, 1.5, 6.2), V(FLUSS.x - 1.6, 1.5, 6.6), V(FLUSS.x - .6, 1.6, 6.4)], sm(u)); kamera(pos, V(FLUSS.x + .2, 1.6, 1.6), 46, .002, pos.distanceTo(ap));
+    const da = ss((t - Wt(108)) / .6);
+    arisuP.set(ap, V(1, 0, -.4), { ...std0, look: [.5, -.1], augen: da > .5 ? 'gross' : 'normal', mund: { art: 'o', auf: .3 * da } });
+    if (da > 0) joker.set(jp, V(-1, 0, .3), { ...std0, gluehen: da, mund: { art: 'grinsen' }, look: [-.6, 0] }, lerp(.05, 1, da));
+    flash = puls(t, Wt(109), .12) * .25; grade.uniforms.uFlashFarbe.value.setRGB(.8, .6, 1);
+  } else if (t < S.s11) {
+    // seltsame Gestalt … Gott? Oder Teufel?
+    stimmung('fluss');
+    const u = (t - S.s10) / (S.s11 - S.s10);
+    const jp = Wp(FLUSS, .9, UY, .9), hk = kopf(joker, jp);
+    const pos = V(FLUSS.x - .1, 1.75, 4.2).lerp(V(FLUSS.x + .1, 1.8, 3.6), sm(u)); kamera(pos, hk.clone().add(V(0, -.25, 0)), 42, .003, pos.distanceTo(hk));
+    const gott = t > Wt(120) - .1 && t < Wt(121) - .05, teufel = t > Wt(124) - .1;
+    joker.set(jp, V(-1, 0, .3), { gluehen: 1, mund: { art: teufel ? 'grinsen' : 'smile', smile: .7 }, look: [-.4, -.1], armV: gott ? [2.6, -2.7] : [.3, -.2], handV: gott ? 'fuenf' : undefined, armH: gott ? [2.6, -2.7] : [1.3, -1.6], handH: gott ? 'fuenf' : 'finger', brauePlus: teufel ? 14 : 0 });
+    if (gott) { flash = puls(t, Wt(120) - .1, .2) * .2; grade.uniforms.uFlashFarbe.value.setRGB(1, .95, .7); }
+    if (teufel) rotv = .45;
+    P(() => { const [hx, hy] = proj(hk);
+      if (gott) { heiligenschein(hx, hy - 300, 1.2, ss((t - Wt(120) + .1) / .15)); pop('GOD?', 540, 330, t, Wt(120) - .1, { px: 130, farbe: '#ffe680', dauer: Wt(121) - Wt(120), steig: 2 }); }
+      if (teufel) { hoerner(hx, hy - 180, 1.25, ss((t - Wt(124) + .1) / .15)); pop('DEVIL?', 540, 330, t, Wt(124) - .1, { px: 130, farbe: '#ff5a4a', dauer: S.s11 - Wt(124) + .1, steig: 2, wackel: true }); }
+      if (t > Wt(112) - .1 && t < Wt(114)) pop('???', 540, 330, t, Wt(112) - .1, { px: 130, farbe: '#d8a8ff', dauer: Wt(114) - Wt(112), steig: 2 }); });
+    vig = .5;
+  } else if (t < S.s12) {
+    // Arisu versteht: Der Joker ist ein Führer
+    stimmung('fluss');
+    const kut = Wt(128) - .15;
+    const ap = Wp(FLUSS, -.5, UY, 2.6), jp = Wp(FLUSS, .9, UY, .9);
+    if (t < kut) {
+      const u = (t - S.s11) / (kut - S.s11); const hk = kopf(arisuP, ap);
+      const pos = V(FLUSS.x - .1, 1.65, 4.9).lerp(V(FLUSS.x - .25, 1.65, 4.4), sm(u)); kamera(pos, hk.clone().add(V(0, -.3, 0)), 40, .004, pos.distanceTo(hk));
+      const nick = Math.sin(cl((t - Wt(127)) / .6) * Math.PI * 2) * .12;
+      arisuP.set(ap, V(1, 0, -.4), { ...std0, look: [.5, .1 + nick], tilt: nick * .5, mund: { smile: .45 }, halb: .15 });
+    } else {
+      const u = (t - kut) / (S.s12 - kut);
+      H.stab.visible = true; H.stab.position.copy(jp).sub(FLUSS).add(V(.42, 0, .05));
+      const pos = V(FLUSS.x + .1, 1.4, 5.0).lerp(V(FLUSS.x + .3, 1.5, 4.2), sm(u)); kamera(pos, V(FLUSS.x + .9, 1.4, .9), 44, .002, pos.distanceTo(jp));
+      joker.set(jp, V(-1, 0, .3), { gluehen: .6, mund: { smile: .5 }, look: [-.4, 0], armV: [.3, -.2], armH: [1.2, -.9], handH: 'faust' });
+      P(() => { if (t > Wt(132) - .1) box2('A GUIDE', ss((t - Wt(132) + .1) / .2), 540, 320, '#2a2440', 110, '#d8a8ff'); });
+    }
+  } else if (t < S.s13) {
+    // Er bringt die Menschen zurück in die echte Welt (Boot)
+    stimmung('fluss');
+    const u = (t - S.s12) / (S.s13 - S.s12);
+    const bz = lerp(-2.0, -12, ss(u * .9));
+    H.boot.position.set(0, Math.sin(t * 1.6) * .03, bz); H.boot.rotation.z = Math.sin(t * 1.3) * .02;
+    const sitz = { y: H.BOOT_SITZ_Y + H.boot.position.y, boden: .15 + H.boot.position.y };
+    arisuP.set(V(FLUSS.x, 0, bz + .2), V(0, 0, -1), { sitzAuf: sitz, look: [.3, -.3], armV: [.6, -.5], armH: [.6, -.4], mund: { smile: .2 }, keinBlob: true });
+    const ru = Math.sin(t * 2.2);
+    joker.set(V(FLUSS.x, .15 + H.boot.position.y, bz + 1.55), V(0, 0, -1), { gluehen: .5, mund: { smile: .4 }, look: [.3, 0], armV: [1.6 + ru * .3, -1.0], armH: [1.4 + ru * .3, -1.1], lean: .1 + ru * .05, keinBlob: true });
+    const pos = V(FLUSS.x + 3.4, 1.55, bz + 3.4); kamera(pos, V(FLUSS.x, 1.15, bz + .85), 46, .002, pos.distanceTo(V(FLUSS.x, 1, bz + .8)));
+    P(() => { if (t > Wt(143) - .1) pop('REAL WORLD', ...proj(Wp(FLUSS, 0, 6, -80)), t, Wt(143) - .1, { px: 110, farbe: '#fff2c0', dauer: S.s13 - Wt(143) + .1, steig: 2 }); });
+  } else if (t < S.s14) {
+    // wie ein Fährmann zwischen Leben und Tod (weit)
+    stimmung('fluss');
+    const u = (t - S.s13) / (S.s14 - S.s13);
+    const bz = lerp(-12, -20, u);
+    H.boot.position.set(0, Math.sin(t * 1.6) * .03, bz);
+    arisuP.set(V(FLUSS.x, 0, bz + .2), V(0, 0, -1), { sitzAuf: { y: H.BOOT_SITZ_Y, boden: .15 }, ...std0, keinBlob: true });
+    joker.set(V(FLUSS.x, .15, bz + 1.55), V(0, 0, -1), { gluehen: .5, armV: [1.6 + Math.sin(t * 2.2) * .3, -1.0], armH: [1.4, -1.1], keinBlob: true });
+    const pos = V(FLUSS.x - 6, 5.5, bz + 12).lerp(V(FLUSS.x - 5, 6.5, bz + 10), sm(u)); kamera(pos, V(FLUSS.x, .5, bz - 6), 50, .001, 14);
+    P(() => { if (t > Wt(147) - .1) box2('FERRYMAN', ss((t - Wt(147) + .1) / .2), 540, 320, '#2a2440', 120, '#d8a8ff'); });
+  } else if (t < S.s15) {
+    // Die Karte heißt nicht: Spiel vorbei
+    stimmung('tag'); windT = 99;
+    const u = (t - S.s14) / (S.s15 - S.s14);
+    const jp = Wp(TISCH, JK.p.x, .79, JK.p.z);
+    const pos = jp.clone().add(V(lerp(.9, .6, sm(u)), lerp(.75, .6, sm(u)), lerp(1.0, .7, sm(u)))); kamera(pos, jp, 40, .006, pos.distanceTo(jp));
+    P(() => { if (t > Wt(160) - .1) stempelPop('GAME OVER', 540, 360, t, Wt(160) - .1, { px: 120, dauer: S.s15 - Wt(160) + .1, rot: -.12, durch: (t - Wt(157)) / .25 > 0 && t > Wt(162) - .2 ? (t - Wt(162) + .2) / .25 : 0 }); });
+  } else if (t < S.s16) {
+    // jemand wartet immer an der Grenze
+    stimmung('fluss');
+    const u = (t - S.s15) / (S.s16 - S.s15);
+    const jp = Wp(FLUSS, 0, UY, 1.2);
+    H.stab.visible = true; H.stab.position.copy(jp).sub(FLUSS).add(V(.42, 0, .05));
+    H.boot.position.set(2.5, 0, -1.5); H.boot.rotation.y = .4; H.laternenLicht.intensity = 0;
+    const pos = V(FLUSS.x - 1.5, 1.6, 7.6).lerp(V(FLUSS.x - .9, 1.6, 5.8), sm(u)); kamera(pos, kopf(joker, jp).add(V(0, -.6, 0)), 44, .002, pos.distanceTo(jp));
+    joker.set(jp, V(1, 0, .4), { gluehen: .8, mund: { smile: .3 }, look: [.5, 0], armV: [.3, -.2], armH: [1.2, -.9], handH: 'faust' });
+    P(() => { if (t > Wt(168) - .1) pop('WAITING…', 540, 330, t, Wt(168) - .1, { px: 110, farbe: '#d8a8ff', dauer: S.s16 - Wt(168) + .1, steig: 2 }); });
+    vig = .45;
+  } else {
+    // Staffel 3: Der Joker ist zurück … oder?
+    stimmung('nachtstadt'); screenAn = 1;
+    const d = t - S.s16, u = d / (S.END - S.s16);
+    const jp = Wp(STADT, .3, 0, -6);
+    const pos = bahn([V(3, 1.4, 4), V(1.6, 1.6, 0), V(.8, 1.9, -3)], sm(u)); kamera(pos, V(0, lerp(2, 4.2, sm(u)), -10), lerp(50, 46, u), .0015, pos.distanceTo(jp));
+    const weg = t > Wt(180) - .05;
+    const gl = weg ? 1 - ss((t - Wt(180) + .05) / .5) : 0;
+    if (!weg || gl > 0) joker.set(jp, V(0, 0, 1), { gluehen: 1, mund: { art: 'grinsen' }, look: [0, -.2], ...std0 }, weg ? gl * (Math.sin(t * 60) > 0 ? 1 : .2) : 1);
+    kartenDreh = weg ? (t - Wt(180)) * 12 : null;
+    P(() => { glitch(t, weg ? 1 - ss((t - Wt(180) - .4) / .6) : 0);
+      if (t > Wt(174) - .1) box2('SEASON 3', ss((t - Wt(174) + .1) / .2), 540, 300, '#2a2440', 120, '#d8a8ff');
+      if (t > Wt(181)) pop('?', 540, 620, t, Wt(181), { px: 320, farbe: '#fff', dauer: S.END - Wt(181) + .2, steig: 0, wackel: true }); });
+    fade = ss((t - (S.END - .6)) / .55); vig = .5;
+  }
+  if (t >= S.s16) { stimmung('nachtstadt'); }
+
+  L.animWelt(t, windSt); L.wind(windT); if (kartenDreh !== null) H.riesenKarte.rotation.y = kartenDreh; L.zeichneEKG(t, ekg); L.zeichneScreen(t, screenAn);
+  H.fensterMats.forEach(m => m.emissiveIntensity = t >= S.s16 ? 1.1 : .5);
+  if (shake) { cam.position.x += Math.sin(t * 91) * shake; cam.position.y += Math.cos(t * 77) * shake; cam.updateMatrixWorld(); }
+  const fokus = cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(5));
+  { // Schattenkarte auf Texel-Raster einrasten (gegen Flimmern)
+    const z = SDIR.clone().negate(), x = new THREE.Vector3(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x);
+    const tx = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+    const a = Math.round(fokus.dot(x) / tx) * tx, b = Math.round(fokus.dot(y) / tx) * tx, c = fokus.dot(z);
+    fokus.copy(x.multiplyScalar(a)).add(y.multiplyScalar(b)).add(z.multiplyScalar(c)); }
+  sun.target.position.copy(fokus); sun.position.copy(fokus).addScaledVector(SDIR, 60); sun.target.updateMatrixWorld();
+  grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = Math.min(1, flash); grade.uniforms.uRot.value = rotv; grade.uniforms.uFade.value = fade; grade.uniforms.uVig.value = vig; grade.uniforms.uSepia.value = 0; grade.uniforms.uMono.value = mono;
+  composer.render();
+  for (const f of LATER) f();
+  untertitel(t);
+};
+function puls(t, t0, d = .35) { return ss((t - t0) / .08) * (1 - ss((t - t0 - d) / .15)); }
+await document.fonts.load('900 100px Inter');
+window.renderAt(0);
+window.ready = true;
+</script></body></html>

@@ -1,0 +1,6 @@
+<!DOCTYPE html><html><body style="margin:0;background:#8aa"><canvas id="c" width="1920" height="1536"></canvas><script type="module">
+import { figur, CW, CH } from './figur.js';
+const c=document.getElementById('c').getContext('2d');
+const L=[['bugorski',{brille:true,ausweis:true}],['bugorski',{brille:true,schwellung:1,mund:{art:'o',auf:.3}}],['bugorski',{brille:true,alt:true,gelaehmt:1,mund:{smile:.3}}],['kollege',{variante:0}],['kollege',{variante:1}],['arzt',{}],['schwester',{}],['patient',{}]];
+L.forEach(([typ,o],i)=>{const cv=document.createElement('canvas');cv.width=CW;cv.height=CH;figur(cv.getContext('2d'),{typ,t:1,armV:[.3,-.2],armH:[.3,-.2],...o});c.drawImage(cv,(i%4)*480,Math.floor(i/4)*768,480,768);});
+window.ok=1;</script></body></html>

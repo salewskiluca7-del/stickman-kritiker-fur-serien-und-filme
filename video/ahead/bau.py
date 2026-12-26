@@ -1,0 +1,15 @@
+import re
+t=eval(open('teile.py').read()); s=open('sets.js').read()
+for k,v in dict(GISS=t['giss'],M4=t['m4'],FLAMME=t['flamme'],STRAHL=t['strahl'],TEIL=t['teil']).items(): s=s.replace('@'+k+'@',v)
+open('welt.js','w').write(t['kopf'].replace('export const SETS = {};','export const SETS = {};')+'\n'+s)
+m=open('../schuld/main.js').read(); L=m.split('\n')
+i=next(n for n,l in enumerate(L) if l.startswith('// ---- Post')); j=next(n for n,l in enumerate(L) if l.startswith('// ---- Overlay')); k=next(n for n,l in enumerate(L) if l.startswith('function plakat'))
+kopf='\n'.join(L[1:i]).replace('const ZEICH = { eiweiss, baby, schlange, vogel, tuchallein, huhnei, ochse };','const ZEICH = { schwein };')
+kopf=kopf.replace("function fig(art, x, y, z, o = {}, h = 1.75) { if (TROCKEN) return;","const FR = new THREE.Frustum(), FM = new THREE.Matrix4(); function fig(art, x, y, z, o = {}, h = 1.75) { if (TROCKEN) return; FR.setFromProjectionMatrix(FM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); if (!FR.intersectsSphere(new THREE.Sphere(V(x, y + h / 2, z), h * 1.5))) return;")
+mitte='\n'.join(l for l in L[j:k] if not l.startswith(('function regen','function tempo','function schnee','const lach','const geh','const hF')))
+kopf=kopf.replace('fc','fc')
+open('main.js','w').write(kopf+'\n'+open('post.js').read()+'\n'+mitte+'\n'+open('film.js').read())
+s = open('main.js').read()
+for a, b in [('r * .26 * (.5 + hs(i + 7))', 'r * (o.gr || .13) * (.5 + hs(i + 7))'), ('r * .22 * (1 - d / .28)', 'r * .13 * (1 - d / .28)'), ('r * .24 * (.45', 'r * .14 * (.45')]:
+    assert a in s, a; s = s.replace(a, b)
+open('main.js', 'w').write(s)

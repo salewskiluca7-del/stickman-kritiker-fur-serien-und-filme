@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}#gl,#ov{position:absolute;left:0;top:0;width:720px;height:1280px}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<canvas id="gl"></canvas><canvas id="ov" width="1080" height="1920"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import * as W from './meer.js';
+import * as L from './labor.js';
+import { figur, CW, CH, OL } from './figur.js';
+
+const PR = window.PR ?? 1.5;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(PR); renderer.setSize(720, 1280, false);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(50, 720 / 1280, .05, 900);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ss = x => { x = cl(x); return x * x * (3 - 2 * x); };
+const sm = x => { x = cl(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const blink = (t, o = 0) => { const p = (t + o) % 3.4; return p < .14 ? Math.sin(p / .14 * Math.PI) : 0; };
+
+// ---------- Licht
+const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04;
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 220 }); scene.add(sun, sun.target);
+const hemi = new THREE.HemisphereLight('#fff', '#888', 1); scene.add(hemi);
+const pm = new THREE.PMREMGenerator(renderer);
+const STIMMUNG = {};
+for (const [k, rot] of [['tag', -.9], ['abend', 3.14], ['nacht', 2.2]]) { const t = W.himmel(k); STIMMUNG[k] = { bg: t, env: pm.fromEquirectangular(t).texture, rot }; }
+const PRESET = {
+  tag: { h: 'tag', dir: V(.55, .7, .45), col: '#fff3dc', i: 3.2, hs: '#c4dcf5', hg: '#a89478', hi: 1.2, fog: '#cfdde8', fd: .004, exp: 1.05, env: .6 },
+  tunnel: { h: 'nacht', dir: V(.25, 1, .15), col: '#e4eeff', i: 2.2, hs: '#dfe8f2', hg: '#6a6a66', hi: 1.9, fog: '#2c343c', fd: .016, exp: 1.15, env: .5 },
+  kontroll: { h: 'tag', dir: V(.2, 1, .45), col: '#fff4dc', i: 2.0, hs: '#fff0d8', hg: '#6a5a44', hi: 1.25, fog: '#cfc8b8', fd: .002, exp: 1.05, env: .45 },
+  klinik: { h: 'tag', dir: V(-.2, 1, .5), col: '#f4fff8', i: 2.0, hs: '#eef8f4', hg: '#6a6a5a', hi: 1.3, fog: '#d8e4e2', fd: .002, exp: 1.05, env: .45 },
+  buero: { h: 'tag', dir: V(.4, 1, .3), col: '#fff0d4', i: 2.0, hs: '#fff0dc', hg: '#6a4a30', hi: 1.25, fog: '#d8ccb0', fd: .002, exp: 1.08, env: .45 },
+  nacht: { h: 'nacht', dir: V(-.3, 1, .4), col: '#8aa0d8', i: .35, hs: '#4a5a8a', hg: '#1a1420', hi: .45, fog: '#101420', fd: .002, exp: 1.1, env: .15 },
+};
+scene.fog = new THREE.FogExp2('#cfe2ef', .003);
+let SDIR = V(0, 1, 0);
+function stimmung(k) {
+  const p = PRESET[k], s = STIMMUNG[p.h];
+  scene.background = s.bg; scene.environment = s.env; scene.backgroundRotation.set(0, s.rot, 0); scene.environmentRotation.set(0, s.rot, 0); scene.environmentIntensity = p.env;
+  sun.color.set(p.col); sun.intensity = p.i; hemi.color.set(p.hs); hemi.groundColor.set(p.hg); hemi.intensity = p.hi;
+  scene.fog.color.set(p.fog); scene.fog.density = p.fd; renderer.toneMappingExposure = p.exp; SDIR = p.dir.clone().normalize();
+}
+
+// ---------- Welt
+const H = L.labor(scene);
+const TUN = L.TUN, CR = L.CR, EX = L.EX, HO = L.HO, OF = L.OF;
+H.strahlMat.depthTest = false; H.haloMat.depthTest = false; H.strahl.renderOrder = 10; H.strahl.children.forEach(c => c.renderOrder = 10);
+
+// ---------- 2D-Figuren
+let T = 0;
+class Figur {
+  constructor(typ, H, extra = {}) {
+    this.typ = typ; this.H = H; this.extra = extra;
+    this.c = document.createElement('canvas'); this.c.width = CW; this.c.height = CH; this.g = this.c.getContext('2d');
+    this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
+    const w = H * CW / CH, geo = new THREE.PlaneGeometry(w, H); geo.translate(0, H / 2 - H * .024, 0);
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, alphaTest: .08, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    this.mesh.castShadow = true;
+    this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.tex, alphaTest: .5 });
+    scene.add(this.mesh);
+    const bc = document.createElement('canvas'); bc.width = bc.height = 64; const bx = bc.getContext('2d'); const gr = bx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); bx.fillStyle = gr; bx.fillRect(0, 0, 64, 64);
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(.9, .5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false })); this.blob.rotation.x = -Math.PI / 2; scene.add(this.blob);
+  }
+  set(p, dir, o, tint = 1) {
+    p = p.clone(); o = { ...o };
+    const s = .86 * this.H / 1024;
+    let blobX = 0;
+    if (o.sitzAuf) { const { y, boden } = o.sitzAuf; o.sitz = true; o.bein = (y - boden) / s - 3; p.y = y - .8393 * this.H + 778 * s; o.boden = boden; o.bob = (o.bob ?? Math.sin(T * 2.3 + this.H * 5) * 3) * .5; blobX = 175 * s; }
+    this.mesh.visible = true; this.blob.visible = !o.keinBlob;
+    this.mesh.position.copy(p);
+    const dx = cam.position.x - p.x, dz = cam.position.z - p.z; this.mesh.rotation.y = Math.atan2(dx, dz);
+    const right = new THREE.Vector3(); cam.getWorldDirection(right); right.cross(cam.up).normalize();
+    const flip = dir.dot(right) < 0;
+    const fr = right.clone().multiplyScalar(flip ? -blobX : blobX);
+    this.blob.position.set(p.x + fr.x, (o.boden ?? p.y) + .015, p.z + fr.z); this.blob.scale.set(o.sitz ? 1.1 : 1, 1, 1);
+    this.g.clearRect(0, 0, CW, CH);
+    figur(this.g, { typ: this.typ, flip, t: T, blink: blink(T, this.H * 7), bob: Math.sin(T * 2.3 + this.H * 5) * 4, ...this.extra, ...o });
+    this.tex.needsUpdate = true; this.mesh.material.color.setScalar(tint);
+  }
+  hide() { this.mesh.visible = this.blob.visible = false; }
+}
+const bug = new Figur('bugorski', 1.9, { brille: true, ausweis: true });
+const kol = [new Figur('kollege', 1.95, { variante: 0 }), new Figur('kollege', 1.88, { variante: 1, brille: true })];
+const arzt = [new Figur('arzt', 1.96, { variante: 0 }), new Figur('arzt', 1.9, { variante: 1, alt: true, brille: true })];
+const schw = new Figur('schwester', 1.82);
+const ALLE = [bug, ...kol, ...arzt, schw];
+
+// ---------- Post
+const composer = new EffectComposer(renderer); composer.setPixelRatio(PR); composer.setSize(720, 1280);
+composer.addPass(new RenderPass(scene, cam));
+const bokeh = new BokehPass(scene, cam, { focus: 5, aperture: .003, maxblur: .007 }); composer.addPass(bokeh);
+const bloom = new UnrealBloomPass(new THREE.Vector2(720, 1280), .4, .5, .95); composer.addPass(bloom);
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRot: { value: 0 }, uFade: { value: 0 }, uVig: { value: .62 }, uSepia: { value: 0 }, uFlashFarbe: { value: new THREE.Color(1, 1, 1) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uFlash, uRot, uFade, uVig, uSepia; uniform vec3 uFlashFarbe; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uT*37.)*43758.5453); }
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 q = vUv-.5; float r = length(q*vec2(1.,.75));
+      float v = smoothstep(.85,.25,r); c.rgb *= mix(uVig, 1., v);
+      float l = dot(c.rgb, vec3(.299,.587,.114)); vec3 sep = vec3(l)*vec3(1.12,.92,.66) + vec3(.03,.01,0.);
+      c.rgb = mix(c.rgb, sep, uSepia); c.rgb *= mix(1., mix(.55, 1., v), uSepia);
+      c.rgb = mix(c.rgb, c.rgb*vec3(1.3,.35,.3), uRot*(.35 + .65*smoothstep(.2,.8,r)));
+      c.rgb += (h(vUv*vec2(1080.,1920.))-.5)*(.03 + uSepia*.05);
+      c.rgb = mix(c.rgb, uFlashFarbe, uFlash); c.rgb *= 1.-uFade; gl_FragColor = c; }`
+}); composer.addPass(grade);
+composer.addPass(new OutputPass());
+
+// ---------- Overlay
+const ov = document.getElementById('ov'), o2 = ov.getContext('2d');
+const WORTE = await (await fetch('woerter.json')).json();
+const Wt = i => WORTE[i][1], We = i => WORTE[i][2];
+const GOLD = new Set(['Teilchenbeschleuniger', 'gesteckt…', 'Arbeit', 'Sowjetunion,', '1978.', 'Bugorski', 'Bugorski?', 'Strahl', 'Protonenstrahl,', 'Licht,', 'Kopf.', 'Blitz,', 'Sonnen.', 'Schmerz.', 'hunderte', 'weiter.', 'sterben.', 'nicht.', 'gelähmt,', 'unversehrt.', 'Doktorarbeit', 'geheim.', 'Jahrzehnte', 'Teilchenstrahl', 'überlebt']);
+const UT_Y = 1290;
+const GRP = []; { let i = 0; while (i < WORTE.length) { const g = [i]; const Ln = s => s.replace(/[^\p{L}0-9]/gu, '').length;
+  if (i + 1 < WORTE.length && Ln(WORTE[i][0]) <= 4 && Ln(WORTE[i][0]) + Ln(WORTE[i + 1][0]) <= 11 && WORTE[i + 1][1] - WORTE[i][2] < .35 && !/[.,?!:…]$/.test(WORTE[i][0])) g.push(i + 1);
+  GRP.push(g); i += g.length; } }
+function untertitel(t) {
+  for (let k = GRP.length - 1; k >= 0; k--) {
+    const g = GRP[k], t0 = Wt(g[0]) - .04, ende = k + 1 < GRP.length ? Math.min(Wt(GRP[k + 1][0]) - .04, We(g[g.length - 1]) + .6) : We(g[g.length - 1]) + .6;
+    if (t < t0 || t > ende) continue;
+    const txt = g.map(i => WORTE[i][0].replace(/"/g, '').replace('1978.', '1978.')).join(' ');
+    const a = Math.min(1, (t - t0) / .09), s = .78 + .22 * (1 - Math.pow(1 - a, 3)) + Math.sin(Math.min(1, (t - t0) / .2) * Math.PI) * .06;
+    o2.save(); o2.translate(540, UT_Y); o2.scale(s, s);
+    o2.font = '900 96px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+    const wd = o2.measureText(txt).width; if (wd > 960) { const f = 960 / wd; o2.scale(f, f); }
+    o2.lineWidth = 22; o2.strokeStyle = '#000'; o2.shadowColor = 'rgba(0,0,0,.45)'; o2.shadowBlur = 18; o2.shadowOffsetY = 6; o2.strokeText(txt, 0, 0); o2.shadowColor = 'transparent';
+    const gold = g.some(i => GOLD.has(WORTE[i][0]));
+    o2.fillStyle = gold ? '#ffd23f' : '#fff'; o2.fillText(txt, 0, 0); o2.restore(); break;
+  }
+}
+function proj(v) { const p = v.clone().project(cam); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; }
+function backOut(d, T0 = .18) { const a = Math.min(1, d / T0); return 1 + 2.2 * Math.pow(a - 1, 3) + 1.4 * Math.pow(a - 1, 2); }
+function pop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.4; if (d < 0 || d > D) return;
+  const back = backOut(d), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y - d * (opt.steig ?? 30)); o2.rotate((opt.rot || 0) + (opt.wackel ? Math.sin(d * 30) * .05 : 0)); o2.scale(back * (opt.s || 1), back * (opt.s || 1));
+  o2.font = `900 ${opt.px || 150}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+  const wd = o2.measureText(txt).width; if (wd > 1000) { o2.scale(1000 / wd, 1000 / wd); }
+  o2.lineWidth = opt.lw || 26; o2.strokeStyle = opt.rand || OL; o2.strokeText(txt, 0, 0); o2.fillStyle = opt.farbe || '#ffd23f'; o2.fillText(txt, 0, 0);
+  o2.restore();
+}
+function stempelPop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.6; if (d < 0 || d > D) return;
+  const k = cl(d / .12), sc = lerp(2.2, 1, k * k) * (opt.s || 1), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade * (.4 + .6 * k); o2.translate(x, y); o2.rotate(opt.rot ?? -.22); o2.scale(sc, sc);
+  o2.font = `900 ${opt.px || 130}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle';
+  const w = o2.measureText(txt).width + 70, h = (opt.px || 130) * 1.25, col = opt.farbe || '#e02a2a';
+  if (w > 1000 / sc) { const f = 1000 / sc / w; o2.scale(f, f); }
+  o2.lineWidth = 16; o2.strokeStyle = OL; o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, 18); o2.stroke();
+  o2.lineWidth = 10; o2.strokeStyle = col; o2.stroke();
+  o2.lineWidth = 18; o2.lineJoin = 'round'; o2.strokeStyle = OL; o2.strokeText(txt, 0, 6); o2.fillStyle = col; o2.fillText(txt, 0, 6);
+  if (opt.durch) { const k2 = cl(opt.durch); o2.lineCap = 'round'; o2.lineWidth = 30; o2.strokeStyle = OL; o2.beginPath(); o2.moveTo(-w / 2 - 20, 30); o2.lineTo(-w / 2 - 20 + (w + 40) * k2, -30); o2.stroke(); o2.lineWidth = 18; o2.strokeStyle = '#ffd23f'; o2.stroke(); }
+  o2.restore();
+}
+function box2(txt, a, x = 540, y = 300, bg = '#2a3a5a', px = 96, farbe = '#ffd23f') {
+  if (a <= 0) return;
+  o2.save(); o2.globalAlpha = Math.min(1, a); o2.translate(x, y); const b = .85 + .15 * Math.min(1, a); o2.scale(b, b);
+  o2.font = `900 ${px}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round'; let w = o2.measureText(txt).width + 90; const h = px * 1.5;
+  if (w > 1020) { o2.scale(1020 / w, 1020 / w); }
+  o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, 36); o2.fillStyle = bg; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.lineWidth = 18; o2.strokeText(txt, 0, 6); o2.fillStyle = farbe; o2.fillText(txt, 0, 6); o2.restore();
+}
+function speedlines(t, st, y0 = 120, y1 = 1770) {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .5 * st; o2.strokeStyle = '#fff'; o2.lineCap = 'round';
+  for (let i = 0; i < 30; i++) { const r = Math.sin(i * 91.7) * .5 + .5, y = y0 + r * (y1 - y0), ph = (t * 3.2 + i * .137) % 1, x = 1250 - ph * 1600, l = 160 + (i % 5) * 80; o2.lineWidth = 3 + (i % 3) * 2; o2.beginPath(); o2.moveTo(x, y); o2.lineTo(x + l, y); o2.stroke(); }
+  o2.restore();
+}
+function zoomlinien(x, y, t, st, col = '#fff') {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .45 * st; o2.fillStyle = col;
+  for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2 + Math.sin(i * 7.1) * .05, r0 = 430 + ((t * 900 + i * 53) % 260), r1 = r0 + 220 + (i % 4) * 60, w = .012;
+    o2.beginPath(); o2.moveTo(x + Math.cos(a - w) * r0, y + Math.sin(a - w) * r0); o2.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); o2.lineTo(x + Math.cos(a + w) * r0, y + Math.sin(a + w) * r0); o2.fill(); }
+  o2.restore();
+}
+// Dosis-Messgerät
+function messgeraet(t, t0, k, wert) {
+  const a = ss((t - t0) / .25); if (a <= 0) return;
+  o2.save(); o2.globalAlpha = a; o2.translate(540, 640); const s = .9 + .1 * a; o2.scale(s, s);
+  o2.beginPath(); o2.roundRect(-430, -330, 860, 560, 50); o2.fillStyle = '#3d4a40'; o2.fill(); o2.lineWidth = 16; o2.strokeStyle = OL; o2.stroke();
+  o2.beginPath(); o2.arc(0, 80, 330, Math.PI, 0); o2.lineTo(0, 80); o2.closePath(); o2.fillStyle = '#efe9da'; o2.fill(); o2.lineWidth = 10; o2.stroke();
+  // Skala: grün → gelb → rot
+  const seg = [['#4fb35a', 0, .12], ['#f2c230', .12, .2], ['#e02a2a', .2, 1]];
+  for (const [c, a0, a1] of seg) { o2.beginPath(); o2.arc(0, 80, 290, Math.PI + a0 * Math.PI, Math.PI + a1 * Math.PI); o2.lineWidth = 46; o2.strokeStyle = c; o2.stroke(); }
+  o2.lineWidth = 5; o2.strokeStyle = OL; for (let i = 0; i <= 20; i++) { const an = Math.PI + i / 20 * Math.PI; o2.beginPath(); o2.moveTo(Math.cos(an) * 250, 80 + Math.sin(an) * 250); o2.lineTo(Math.cos(an) * (i % 5 ? 228 : 210), 80 + Math.sin(an) * (i % 5 ? 228 : 210)); o2.stroke(); }
+  o2.fillStyle = OL; o2.font = '900 40px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle';
+  const tm = Math.PI + .2 * Math.PI; o2.save(); o2.translate(Math.cos(tm) * 170, 80 + Math.sin(tm) * 170); o2.rotate(tm + Math.PI / 2); o2.fillText('TÖDLICH', 0, 0); o2.restore();
+  strahlKlein(0, -20, 42);
+  const zit = k >= 1 ? Math.sin(t * 60) * .03 : 0;
+  const an = Math.PI + Math.min(1.04, k) * Math.PI + zit;
+  o2.lineCap = 'round'; o2.lineWidth = 16; o2.strokeStyle = OL; o2.beginPath(); o2.moveTo(0, 80); o2.lineTo(Math.cos(an) * 300, 80 + Math.sin(an) * 300); o2.stroke(); o2.lineWidth = 8; o2.strokeStyle = '#c2302a'; o2.stroke();
+  o2.beginPath(); o2.arc(0, 80, 26, 0, 7); o2.fillStyle = OL; o2.fill();
+  o2.beginPath(); o2.roundRect(-250, 120, 500, 90, 18); o2.fillStyle = '#101814'; o2.fill(); o2.lineWidth = 8; o2.stroke();
+  o2.fillStyle = k >= 1 && Math.sin(t * 16) > -.3 ? '#ff4a3a' : '#6dff9a'; o2.font = '700 64px monospace'; o2.fillText(wert, 0, 168);
+  o2.restore();
+}
+function strahlKlein(x, y, r) { L.strahlZeichen(o2, x, y, r); }
+// Akte "СЕКРЕТНО"
+function akte(t, t0) {
+  const d = t - t0; if (d < 0) return; const a = ss(d / .3);
+  o2.save(); o2.globalAlpha = a; o2.translate(540, lerp(1100, 720, sm(d / .5))); o2.rotate(-.05);
+  o2.beginPath(); o2.roundRect(-380, -470, 300, 80, 20); o2.fillStyle = '#c8a46a'; o2.fill(); o2.lineWidth = 12; o2.strokeStyle = OL; o2.stroke();
+  o2.beginPath(); o2.roundRect(-400, -420, 800, 900, 26); o2.fillStyle = '#d8b47a'; o2.fill(); o2.stroke();
+  o2.fillStyle = OL; o2.font = '900 56px Inter'; o2.textAlign = 'center'; o2.fillText('ДЕЛО № 1978-И', 0, -280); o2.fillRect(-300, -250, 600, 6);
+  o2.fillStyle = 'rgba(40,30,20,.5)'; for (let i = 0; i < 9; i++) o2.fillRect(-300, -190 + i * 44, 600 - (i % 3) * 120, 14);
+  o2.save(); o2.translate(0, 300); o2.rotate(-.12); o2.strokeStyle = '#c2302a'; o2.lineWidth = 14; o2.strokeRect(-280, -70, 560, 140); o2.fillStyle = '#c2302a'; o2.font = '900 96px Inter'; o2.fillText('СЕКРЕТНО', 0, 34); o2.restore();
+  o2.restore();
+}
+// Doktorurkunde
+function urkunde(t, t0) {
+  const d = t - t0; if (d < 0) return; const b = backOut(d, .25);
+  o2.save(); o2.translate(540, 470); o2.scale(b * .8, b * .8); o2.rotate(.03);
+  o2.beginPath(); o2.rect(-400, -300, 800, 600); o2.fillStyle = '#f6eed4'; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.lineWidth = 12; o2.strokeStyle = '#b8922e'; o2.strokeRect(-360, -260, 720, 520);
+  o2.fillStyle = OL; o2.font = '900 74px Georgia'; o2.textAlign = 'center'; o2.fillText('DOKTORARBEIT', 0, -150); o2.font = '700 40px Georgia'; o2.fillText('A. N. Bugorski', 0, -80);
+  o2.fillStyle = 'rgba(40,30,20,.5)'; for (let i = 0; i < 4; i++) o2.fillRect(-260, -20 + i * 36, 520 - i * 70, 12);
+  o2.beginPath(); o2.arc(250, 180, 60, 0, 7); o2.fillStyle = '#c2302a'; o2.fill(); o2.lineWidth = 8; o2.strokeStyle = OL; o2.stroke(); o2.fillStyle = '#f2d24a'; o2.font = '900 54px Inter'; o2.fillText('★', 250, 200);
+  o2.strokeStyle = OL; o2.lineWidth = 5; o2.beginPath(); o2.moveTo(-280, 200); o2.bezierCurveTo(-230, 150, -180, 230, -120, 180); o2.stroke();
+  o2.restore();
+}
+// Gehirn mit Haken
+function gehirn(x, y, s, t, t0, D = 3) {
+  const d = t - t0; if (d < 0 || d > D) return; const b = backOut(d, .22), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y); o2.scale(b * s, b * s); o2.rotate(Math.sin(d * 3) * .04);
+  o2.shadowColor = 'rgba(255,200,220,.8)'; o2.shadowBlur = 40;
+  o2.beginPath(); for (let i = 0; i <= 16; i++) { const a = Math.PI + i / 16 * Math.PI, r = 150 + Math.sin(i * 2.7) * 14; o2.lineTo(Math.cos(a) * r * 1.2, Math.sin(a) * r); } o2.lineTo(150, 40); o2.quadraticCurveTo(0, 110, -180, 40); o2.closePath();
+  o2.fillStyle = '#f2a6b8'; o2.fill(); o2.shadowColor = 'transparent'; o2.lineWidth = 12; o2.strokeStyle = OL; o2.lineJoin = 'round'; o2.stroke();
+  o2.lineWidth = 8; o2.lineCap = 'round'; for (const [a, b2, c, e] of [[-120, -60, -60, 0], [-40, -120, 10, -40], [40, -90, 110, -20], [-90, 0, -10, 40], [30, 0, 110, 30], [0, -150, 0, -60]]) { o2.beginPath(); o2.moveTo(a, b2); o2.quadraticCurveTo((a + c) / 2 + 20, (b2 + e) / 2 - 30, c, e); o2.stroke(); }
+  if (d > .35) { const k = cl((d - .35) / .25); o2.save(); o2.translate(170, 60); o2.beginPath(); o2.arc(0, 0, 70, 0, 7); o2.fillStyle = '#2f9a4a'; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke(); o2.lineWidth = 16; o2.strokeStyle = '#fff'; o2.beginPath(); o2.moveTo(-32, 0); o2.lineTo(-32 + 22 * cl(k * 2), 24 * cl(k * 2)); if (k > .5) o2.lineTo(-10 + 46 * cl((k - .5) * 2), 24 - 54 * cl((k - .5) * 2)); o2.stroke(); o2.restore(); }
+  o2.restore();
+}
+// Ohr durchgestrichen
+function ohr(x, y, s, t, t0, D = 2) {
+  const d = t - t0; if (d < 0 || d > D) return; const b = backOut(d, .2), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y); o2.scale(b * s, b * s); o2.lineJoin = 'round';
+  o2.beginPath(); o2.moveTo(-40, 90); o2.bezierCurveTo(-110, 40, -100, -120, 0, -120); o2.bezierCurveTo(90, -120, 110, -20, 40, 30); o2.bezierCurveTo(10, 55, 20, 110, -40, 90); o2.fillStyle = '#f3c9a8'; o2.fill(); o2.lineWidth = 12; o2.strokeStyle = OL; o2.stroke();
+  o2.beginPath(); o2.moveTo(-20, 40); o2.bezierCurveTo(-60, 0, -40, -70, 10, -70); o2.bezierCurveTo(50, -70, 50, -20, 20, 0); o2.lineWidth = 8; o2.stroke();
+  const k = cl((d - .2) / .2); o2.lineCap = 'round'; o2.lineWidth = 24; o2.strokeStyle = '#e02a2a'; o2.beginPath(); o2.arc(0, -10, 150, 0, 7 * Math.min(1, k * 2)); o2.stroke();
+  if (k > .5) { o2.beginPath(); o2.moveTo(-105, -115); o2.lineTo(-105 + 210 * cl((k - .5) * 2), -115 + 210 * cl((k - .5) * 2)); o2.stroke(); }
+  o2.restore();
+}
+function jahre(t, t0, t1) { // Kalender zählt hoch
+  const d = t - t0; if (d < 0) return; const k = sm(d / (t1 - t0)), y = Math.round(lerp(1978, 2010, k)), b = backOut(d, .2);
+  o2.save(); o2.translate(540, 560); o2.scale(b, b);
+  o2.beginPath(); o2.roundRect(-230, -170, 460, 340, 30); o2.fillStyle = '#fbf6ea'; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.beginPath(); o2.roundRect(-230, -170, 460, 90, [30, 30, 0, 0]); o2.fillStyle = '#c2302a'; o2.fill(); o2.stroke();
+  for (const x of [-120, 120]) { o2.beginPath(); o2.roundRect(x - 14, -200, 28, 70, 12); o2.fillStyle = '#a8aeb6'; o2.fill(); o2.lineWidth = 8; o2.stroke(); }
+  o2.fillStyle = OL; o2.font = '900 150px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.fillText(String(y) + (k > .98 ? '+' : ''), 0, 50);
+  o2.restore();
+}
+
+// ---------- Hilfen
+function kamera(pos, ziel, fov = 50, ap = .003, fokus) { cam.position.copy(pos); cam.lookAt(ziel); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); bokeh.uniforms.focus.value = fokus ?? pos.distanceTo(ziel); bokeh.uniforms.aperture.value = ap; }
+function bahn(pts, u) { return new THREE.CatmullRomCurve3(pts).getPoint(cl(u)); }
+const LATER = []; const P = f => LATER.push(f);
+function geh(a, b, t, t0, dur) { const u = cl((t - t0) / dur), k = ss(u); const p = a.clone().lerp(b, k); const v = u > 0 && u < 1 ? Math.min(1, Math.sin(u * Math.PI) * 2.2) : 0; return { p, walk: v, phase: (t - t0) * 7.5, fertig: u >= 1 }; }
+const S = {};
+const cuts = [17, 19, 30, 43, 55, 68, 81, 94, 99, 107, 117, 121, 133, 139, 145, 151, 158, 164];
+cuts.forEach((w, i) => S['s' + (i + 2)] = Wt(w) - .2); S.END = 75.0;
+window.S = S; window.CAM = cam;
+const GAP = V(TUN.pipeX, TUN.pipeY, TUN.gapZ);
+const BUG_GAP = V(TUN.pipeX - .45, 0, TUN.gapZ + .05);   // wo er beim Vorbeugen steht
+const Wp = (o, x, y, z) => V(o.x + x, o.y + y, o.z + z);
+const KR_SITZ = { y: .51, boden: 0 };
+L.zeichneSkyline(false); L.zeichneOfFenster(false);
+let skyNacht = false, ofNacht = false;
+
+window.renderAt = function (t) {
+  T = t; o2.clearRect(0, 0, 1080, 1920); LATER.length = 0;
+  let flash = 0, rotv = 0, fade = 0, shake = 0, vig = .62, sepia = 0; grade.uniforms.uFlashFarbe.value.setRGB(1, 1, 1);
+  for (const f of ALLE) f.hide();
+  H.setStrahl(0, 1, 0); H.strahlLicht.intensity = 0; H.alarmLicht.intensity = 0; H.alarm.material.color.set('#552020'); H.tischLampe.intensity = 0; H.urkunde.visible = false;
+  H.lampenSchirm.material.emissive.set('#000');
+  let warnAn = 0, crtModus = 'sinus', lampRot = 0, stoerung = false, wantSky = false, wantOf = false;
+  stimmung('tunnel');
+  const bugStd = { armV: [.3, -.2], armH: [.3, -.2] };
+
+  if (t < Wt(9) - .15) {
+    // HOOK: weiche Fahrt den Tunnel entlang auf Bugorski zu, der sich in die Strahllücke beugt
+    const u = sm(t / 3.6);
+    const pos = bahn([V(-1.5, 2.1, 6), V(-1.3, 1.85, -1), V(-1.15, 1.6, -7.6)], u);
+    kamera(pos, V(lerp(-.2, .25, u), lerp(1.6, 1.45, u), TUN.gapZ - 1.5), lerp(50, 42, u), .0016, pos.distanceTo(BUG_GAP));
+    const lean = ss((t - .6) / 1.2);
+    bug.set(BUG_GAP, V(.8, 0, -.6), { lean: .32 * lean, tilt: .25 * lean, look: [.6, .3], armV: [lerp(.3, 1.2, lean), -.5], armH: [lerp(.3, 1.0, lean), -.3], mund: { art: 'o', auf: .1 } });
+    warnAn = 1; H.setStrahl(-70, 8, .25 + .1 * Math.sin(t * 20)); H.strahlLicht.intensity = 1.5;
+    P(() => { if (t > Wt(7) - .1) pop('KOPF IM BESCHLEUNIGER', 540, 330, t, Wt(7) - .1, { px: 110, dauer: 2.2, steig: 6, farbe: '#ff5a3a' }); });
+    vig = .5;
+  } else if (t < S.s2) {
+    // … und geht danach einfach wieder an die Arbeit
+    stimmung('buero');
+    const d = t - (Wt(9) - .15), u = d / (S.s2 - Wt(9) + .15);
+    const sp = Wp(OF, 0, 0, -1.05);
+    const pos = V(OF.x + 2.7, 1.45, -.9).lerp(V(OF.x + 2.3, 1.4, -1.05), sm(u)); kamera(pos, V(OF.x - .4, 1.05, -1.3), 44, .003, pos.distanceTo(sp));
+    const schr = Math.sin(t * 14) * .12;
+    bug.set(sp, V(0, 0, -1), { sitzAuf: H.OF_SITZ, armV: [1.25 + schr, -1.3], itemV: 'griffel', armH: [1.05, -.95], look: [.4, .45], mund: { smile: .55 }, halb: .1 });
+    P(() => { pop('…UND ARBEITET WEITER', 540, 330, t, Wt(14) - .1, { px: 100, dauer: 2, steig: 4 }); if (t > Wt(16)) pop('?!', 860, 560, t, Wt(16), { px: 220, farbe: '#ff5a3a', dauer: 1, steig: 0, wackel: true }); });
+  } else if (t < S.s3) {
+    // Sowjetunion, 1978 – das Institut von außen
+    stimmung('tag');
+    const u = (t - S.s2) / (S.s3 - S.s2);
+    const pos = V(EX.x + 4, 1.7, 16).lerp(V(EX.x + 3, 2.2, 8), sm(u)); kamera(pos, V(EX.x, lerp(5.5, 6.5, u), -28), 50, .0008, 30);
+    const fl = H.fahne.geometry.attributes.position; for (let i = 0; i < fl.count; i++) { const x0 = H.fahneBase[i * 3]; fl.array[i * 3 + 2] = Math.sin(x0 * 2.5 - t * 6) * .15 * (x0 + 1); } fl.needsUpdate = true;
+    const k0 = geh(Wp(EX, -1.2, 0, -4), Wp(EX, -.8, 0, -16), t, S.s2 - .5, 5);
+    kol[0].set(k0.p, V(0, 0, -1), { walk: k0.walk, phase: k0.phase, itemV: 'tafel', armV: [1.6, -1.5], armH: [.3, -.2] });
+    P(() => { box2('UdSSR', ss((t - Wt(17)) / .2), 540, 300, '#c2302a', 140, '#f2d24a'); if (t > Wt(18) - .1) pop('1978', 540, 520, t, Wt(18) - .1, { px: 190, dauer: S.s3 - Wt(18) + .1, steig: 4 }); });
+  } else if (t < S.s4) {
+    // Anatoli Bugorski, 36 – im Beschleunigertunnel
+    const u = (t - S.s3) / (S.s4 - S.s3);
+    const b = geh(V(-.6, 0, -2), V(-.6, 0, -7.5), t, S.s3, 5.5);
+    const k1 = geh(V(-1.6, 0, -1.2), V(-1.7, 0, -6.6), t, S.s3 + .2, 5.5);
+    const pos = V(-1.1, 1.65, 2.5).lerp(V(-1.2, 1.6, -1.2), sm(u)); kamera(pos, V(-.5, 1.4, -10), 46, .0016, pos.distanceTo(b.p));
+    bug.set(b.p, V(-.3, 0, -1), { walk: b.walk, phase: b.phase, itemV: 'tafel', armV: [1.6, -1.5], armH: [.3 + Math.sin(b.phase) * .2, -.2], look: [-.6, 0], mund: { art: 'smile', smile: .4, auf: Math.abs(Math.sin(t * 9)) * .2 } });
+    kol[1].set(k1.p, V(.3, 0, -1), { walk: k1.walk, phase: k1.phase + 1, armV: [.3, -.2], armH: [.3, -.2], look: [.6, 0], mund: { smile: .4 } });
+    warnAn = .0;
+    P(() => { box2('ANATOLI BUGORSKI', ss((t - Wt(19) + .05) / .2) * (1 - ss((t - Wt(26) + .3) / .2)), 540, 300, '#2a3a5a', 92);
+      if (t > Wt(22) - .1 && t < Wt(26) - .1) pop('36 JAHRE', 540, 470, t, Wt(22) - .1, { px: 110, farbe: '#fff', dauer: Wt(26) - Wt(22), steig: 3 });
+      box2('U-70 · GRÖSSTER DER UdSSR', ss((t - Wt(26) + .1) / .2), 540, 300, '#c2302a', 76, '#fff'); });
+  } else if (t < S.s5) {
+    // An diesem Morgen funktioniert ein Gerät nicht → er beugt sich vor
+    const kut = Wt(37) - .25;
+    stoerung = true;
+    if (t < kut) {
+      stimmung('kontroll');
+      const u = (t - S.s4) / (kut - S.s4);
+      const pos = V(CR.x + 2.6, 1.6, 1.8).lerp(V(CR.x + 2.0, 1.6, .8), sm(u)); kamera(pos, V(CR.x - .2, 1.4, -3), 46, .002, pos.distanceTo(Wp(CR, .5, 1.4, -1.6)));
+      crtModus = 'fehler';
+      bug.set(Wp(CR, .5, 0, -1.6), V(-1, 0, -.3), { armV: [1.3, -.9], armH: [.3, -.2], look: [-.6, .1], brauen: 1, mund: { art: 'o', auf: .2 } });
+      kol[0].set(Wp(CR, -1.7, 0, -2.4), V(0, 0, -1), { sitzAuf: KR_SITZ, armV: [1.2, -1.1], armH: [1.1, -1.0], look: [.3, -.2] });
+      P(() => { if (t > Wt(33) - .1) stempelPop('STÖRUNG', 540, 340, t, Wt(33) - .1, { px: 120, dauer: kut - Wt(33) + .1, rot: -.1, farbe: '#ff8a1a' }); });
+    } else {
+      const u = (t - kut) / (S.s5 - kut);
+      const pos = V(-1.4, 1.65, TUN.gapZ + 3.0).lerp(V(-1.2, 1.6, TUN.gapZ + 2.2), sm(u)); kamera(pos, V(.3, 1.4, TUN.gapZ - .4), 44, .002, pos.distanceTo(BUG_GAP));
+      const b = geh(V(-.7, 0, TUN.gapZ + 1.8), BUG_GAP, t, kut - .4, 1.4);
+      const lean = ss((t - Wt(38)) / .7);
+      bug.set(b.p, V(.8, 0, -.6), { walk: b.walk, phase: b.phase, lean: .32 * lean, tilt: .25 * lean, look: [.6, .3], armV: [lerp(.3, 1.2, lean), -.5], armH: [lerp(.3, 1.0, lean), -.3], mund: { art: 'o', auf: .1 }, brauen: .5 });
+      P(() => { if (t > Wt(42) - .3) pop('NACHSEHEN…', 540, 340, t, Wt(42) - .3, { px: 100, farbe: '#fff', dauer: 1.2, steig: 4 }); });
+    }
+  } else if (t < S.s6) {
+    // Sicherheitssysteme versagt – Strahl an. Im Kontrollraum merkt es niemand.
+    stimmung('kontroll');
+    const u = (t - S.s5) / (S.s6 - S.s5);
+    const pos = V(CR.x + .7, 1.5, .5).lerp(V(CR.x + .3, 1.5, -.3), sm(u)); kamera(pos, V(CR.x - 1.5, 1.25, -2.8), 44, .002, pos.distanceTo(Wp(CR, -1.7, 1, -2.4)));
+    lampRot = ss((t - Wt(48)) / .4); crtModus = t > Wt(52) ? 'alarm' : 'sinus';
+    const al = t > Wt(52) ? (Math.sin(t * 14) > 0 ? 1 : .15) : 0;
+    H.alarm.material.color.set(al > .5 ? '#ff2a1a' : '#552020'); H.alarmLicht.intensity = al * 6;
+    rotv = al * .25;
+    kol[0].set(Wp(CR, -1.7, 0, -2.4), V(.3, 0, 1), { sitzAuf: KR_SITZ, armV: [2.3, -2.2], itemV: 'tasse', armH: [.4, -.2], look: [.5, -.1], mund: { smile: .5 }, halb: .2 });
+    P(() => { if (t > Wt(48)) stempelPop('SICHERHEIT: AUS', 540, 330, t, Wt(48), { px: 104, dauer: Wt(51) - Wt(48), rot: -.1 });
+      if (t > Wt(52) - .05) stempelPop('STRAHL: AN', 540, 330, t, Wt(52) - .05, { px: 130, dauer: S.s6 - Wt(52) + .2, rot: .08 }); });
+  } else if (t < S.s7) {
+    // Protonenstrahl, fast lichtschnell, durch seinen Kopf
+    const u = (t - S.s6) / (S.s7 - S.s6);
+    const hk = V(TUN.pipeX - .45, 1.45, TUN.gapZ);
+    const pos = V(-2.2, 1.5, TUN.gapZ - .05).lerp(V(-1.9, 1.5, TUN.gapZ - .1), sm(u)); kamera(pos, V(TUN.pipeX, 1.45, TUN.gapZ - .1), 46, .002, pos.distanceTo(hk));
+    const hit = ss((t - Wt(65)) / .15);
+    const kopf = Wt(67) - .1;
+    bug.set(BUG_GAP.clone().setY(.14), V(0, 0, -1), { lean: .32, tilt: .25, look: [.3, .2], armV: [1.2, -.5], armH: [1.0, -.3], augen: t > kopf ? 'gross' : 'normal', mund: { art: 'o', auf: t > kopf ? .2 : .05 } });
+    // Strahl schießt von rechts (stromauf) herein
+    const front = lerp(TUN.gapZ - 14, TUN.gapZ + 14, ss((t - Wt(56)) / 1.4));
+    H.setStrahl(-70, front, 1); H.strahlLicht.intensity = 4 + 3 * Math.sin(t * 40); warnAn = 1;
+    shake = t > Wt(65) ? .012 * (1 - ss((t - Wt(65)) / 1.5)) : 0; flash = puls(t, kopf, .12) * .5; grade.uniforms.uFlashFarbe.value.setRGB(1, .6, .5);
+    P(() => { speedlines(t, .6 * ss((t - Wt(56)) / .3), 500, 1100);
+      if (t > Wt(59) - .1) pop('≈ LICHTGESCHWINDIGKEIT', 540, 330, t, Wt(59) - .1, { px: 92, dauer: Wt(65) - Wt(59) + .1, steig: 4 });
+      if (t > Wt(65) - .05) pop('DURCH DEN KOPF!', 540, 330, t, Wt(65) - .05, { px: 112, farbe: '#ff5a3a', dauer: S.s7 - Wt(65) + .1, steig: 3, wackel: true }); });
+    vig = .5;
+  } else if (t < S.s8) {
+    // Blitz, heller als tausend Sonnen – aber kein Schmerz
+    const u = (t - S.s7) / (S.s8 - S.s7);
+    const hk = V(BUG_GAP.x, 1.5, BUG_GAP.z);
+    const pos = V(-1.6, 1.6, TUN.gapZ + 2.4).lerp(V(-1.45, 1.58, TUN.gapZ + 1.9), sm(u)); kamera(pos, V(hk.x + .05, 1.35, hk.z), 44, .004, pos.distanceTo(hk));
+    const bz = Wt(71) - .05;
+    flash = t >= bz ? Math.exp(-(t - bz) * 2.2) * (t < bz + .05 ? (t - bz) / .05 : 1) : 0;
+    const ruhig = t > Wt(76);
+    bug.set(BUG_GAP, V(-.2, 0, 1), { lean: ruhig ? .05 : .2, look: ruhig ? [.1, 0] : [.2, -.2], augen: t < Wt(76) ? (t > bz + .1 ? 'gross' : 'normal') : 'normal', halb: ruhig ? .2 : 0, mund: ruhig ? { smile: .3 } : { art: 'o', auf: .4 }, armV: ruhig ? [.3, -.2] : [2.0, -2.4], armH: ruhig ? [.3, -.2] : [1.8, -2.2], handV: ruhig ? undefined : 'fuenf', handH: ruhig ? undefined : 'fuenf' });
+    H.setStrahl(-70, 8, t < bz + .8 ? 1 : 0); H.strahlLicht.intensity = t < bz + .8 ? 3 : .5;
+    P(() => { if (t > Wt(74) - .1 && t < Wt(76)) { zoomlinien(540, 760, t, 1, '#fff2c0'); pop('1000 SONNEN', 540, 340, t, Wt(74) - .1, { px: 140, dauer: Wt(76) - Wt(74) + .1, steig: 3 }); }
+      if (t > Wt(78) - .1) box2('KEIN SCHMERZ', ss((t - Wt(78) + .1) / .2), 540, 320, '#2f7a3a', 100, '#fff'); });
+  } else if (t < S.s9) {
+    // Strahlendosis: hunderte Male tödlich
+    const u = (t - S.s8) / (S.s9 - S.s8);
+    const pos = V(-1.5, 1.6, TUN.gapZ + 2.6).lerp(V(-1.2, 1.55, TUN.gapZ + 1.8), sm(u)); kamera(pos, V(.2, 1.4, TUN.gapZ - .5), 46, .004, pos.distanceTo(BUG_GAP));
+    bug.set(BUG_GAP, V(.8, 0, -.6), { lean: .15, look: [.4, .1], armV: [.3, -.2], armH: [.3, -.2], mund: { smile: .2 } }, .6);
+    H.setStrahl(-70, 8, .25); warnAn = 1; rotv = .35; vig = .4;
+    const k = sm((t - Wt(82) + .1) / 2.2);
+    const wert = Math.round(lerp(0, 2000, k)) + ' Gy';
+    P(() => { messgeraet(t, S.s8 + .05, k * 1.04, wert); if (t > Wt(84) - .05) stempelPop('HUNDERTFACH TÖDLICH', 540, 1060, t, Wt(84) - .05, { px: 84, dauer: S.s9 - Wt(84) + .1, rot: -.06 }); });
+  } else if (t < S.s10) {
+    // Und Bugorski? Arbeitet einfach weiter.
+    stimmung('buero');
+    const u = (t - S.s9) / (S.s10 - S.s9);
+    const sp = Wp(OF, 0, 0, -1.05);
+    const pos = V(OF.x - 2.7, 1.45, -.9).lerp(V(OF.x - 2.3, 1.4, -1.05), sm(u)); kamera(pos, V(OF.x + .4, 1.05, -1.3), 44, .003, pos.distanceTo(sp));
+    const schr = t > Wt(96) ? Math.sin(t * 14) * .12 : 0;
+    bug.set(sp, V(0, 0, -1), { sitzAuf: H.OF_SITZ, armV: [1.25 + schr, -1.3], itemV: 'griffel', armH: [1.05, -.95], look: t < Wt(96) ? [-.7, -.1] : [.4, .45], mund: { smile: .5 }, halb: .1 });
+    P(() => { if (t > Wt(95)) pop('?', 300, 560, t, Wt(95), { px: 240, farbe: '#fff', dauer: .8, steig: 0, wackel: true }); if (t > Wt(96) - .05) pop('ARBEITET WEITER', 540, 330, t, Wt(96) - .05, { px: 110, dauer: S.s10 - Wt(96) + .1, steig: 3 }); });
+  } else if (t < S.s11) {
+    // über Nacht schwillt die linke Gesichtshälfte an
+    stimmung('nacht'); wantOf = true;
+    const u = (t - S.s10) / (S.s11 - S.s10);
+    H.tischLampe.intensity = 5; H.lampenSchirm.material.emissive.set('#ffcf80');
+    const bp = Wp(OF, .2, 0, -.2);
+    const pos = V(OF.x + .25, 1.6, 2.4).lerp(V(OF.x + .25, 1.6, 1.8), sm(u)); kamera(pos, V(OF.x + .2, 1.3, -.2), 44, .004, pos.distanceTo(bp));
+    const sw = ss((t - Wt(102)) / 1.6);
+    bug.set(bp, V(1, 0, .1), { schwellung: sw, look: [.3, .1], armV: [.3, -.2], armH: [lerp(.3, 2.6, ss((t - Wt(104)) / .5)), lerp(-.2, -2.9, ss((t - Wt(104)) / .5))], mund: { art: 'o', auf: .2 * sw }, brauen: sw, augen: sw > .6 ? 'gross' : 'normal' }, .9);
+    P(() => { if (t > Wt(101) - .1) pop('ÜBER NACHT', 540, 330, t, Wt(101) - .1, { px: 120, farbe: '#9fc4ff', dauer: S.s11 - Wt(101) + .1, steig: 3 }); });
+    vig = .5;
+  } else if (t < S.s12) {
+    // Ärzte in Moskau: Er wird sterben.
+    stimmung('klinik');
+    const u = (t - S.s11) / (S.s12 - S.s11);
+    const bp = Wp(HO, 0, 0, -1.3);
+    const pos = V(HO.x + .5, 1.5, 3.7).lerp(V(HO.x + .3, 1.45, 3.0), sm(u)); kamera(pos, V(HO.x, 1.15, -1.3), 50, .002, pos.distanceTo(bp));
+    bug.set(bp, V(.3, 0, 1), { sitzAuf: H.HO_SITZ, schwellung: .9, look: [.3, -.1], armV: [.6, -.5], armH: [.6, -.4], mund: { art: 'o', auf: .1 }, brauen: .6 });
+    arzt[0].set(Wp(HO, .95, 0, -.45), V(-1, 0, -.2), { itemV: 'tafel', armV: [1.6, -1.5], armH: [.3, -.2], look: [-.6, 0], brauen: .8, mund: { art: 'smile', smile: -.4 } });
+    arzt[1].set(Wp(HO, -.95, 0, -.5), V(1, 0, -.2), { armV: [.4, -.2], armH: [1.4, -1.2], look: [.6, 0], brauen: .8, mund: { art: 'smile', smile: -.4 } });
+    schw.set(Wp(HO, -.55, 0, -2.7), V(1, 0, .3), { armV: [.3, -.2], armH: [.3, -.2], look: [.4, .1], mund: { smile: -.2 } });
+    P(() => { if (t > Wt(110) - .1) box2('MOSKAU', ss((t - Wt(110) + .1) / .2) * (1 - ss((t - Wt(114) + .2) / .2)), 540, 300, '#2a3a5a', 110);
+      if (t > Wt(116) - .05) stempelPop('PROGNOSE: TOD', 540, 330, t, Wt(116) - .05, { px: 110, dauer: S.s12 - Wt(116) + .1, rot: -.12 }); });
+  } else if (t < S.s13) {
+    // Aber Bugorski stirbt nicht.
+    stimmung('klinik');
+    const u = (t - S.s12) / (S.s13 - S.s12);
+    const bp = Wp(HO, 0, 0, -1.3);
+    const pos = V(HO.x + .4, 1.5, 2.3).lerp(V(HO.x + .3, 1.5, 1.7), sm(u)); kamera(pos, V(HO.x + .2, 1.2, -1.3), 46, .003, pos.distanceTo(bp));
+    const dm = t > Wt(119);
+    bug.set(bp, V(.3, 0, 1), { sitzAuf: H.HO_SITZ, schwellung: .7, look: [.2, 0], armV: dm ? [2.5, -2.6] : [.6, -.5], handV: dm ? 'thumb' : undefined, armH: [.6, -.4], mund: { art: 'grinsen' } });
+    arzt[0].set(Wp(HO, .95, 0, -.45), V(-1, 0, -.2), { itemV: 'tafel', armV: [1.6, -1.5], armH: [.3, -.2], look: [-.6, 0], augen: 'gross', mund: { art: 'o', auf: .5 } });
+    P(() => { stempelPop('PROGNOSE: TOD', 540, 330, t, S.s12 - .6, { px: 110, dauer: S.s13 - S.s12 + .6, rot: -.12, durch: (t - Wt(120)) / .25 });
+      if (t > Wt(120) + .15) pop('ÜBERLEBT!', 540, 560, t, Wt(120) + .15, { px: 140, farbe: '#6dff7a', dauer: 1.5, steig: 4 }); });
+  } else if (t < S.s14) {
+    // Gesichtshälfte gelähmt, ein Ohr taub
+    stimmung('klinik');
+    const u = (t - S.s13) / (S.s14 - S.s13);
+    const bp = Wp(HO, -.3, 0, .2);
+    const pos = V(HO.x - .3, 1.6, 3.2).lerp(V(HO.x - .3, 1.58, 2.6), sm(u)); kamera(pos, V(HO.x - .3, 1.3, .2), 44, .004, pos.distanceTo(bp));
+    bug.set(bp, V(1, 0, .2), { gelaehmt: 1, schwellung: .15, look: [.2, 0], armV: [.3, -.2], armH: [.3, -.2], mund: { art: 'smile', smile: .15 } });
+    P(() => { if (t > Wt(125) - .1) box2('GELÄHMT', ss((t - Wt(125) + .1) / .2) * (1 - ss((t - Wt(126) + .1) / .2)), 540, 330, '#6a2a2a', 110, '#fff');
+      ohr(540, 400, 1.5, t, Wt(127) - .1, S.s14 - Wt(127) + .1); });
+  } else if (t < S.s15) {
+    // Verstand bleibt fast unversehrt
+    stimmung('buero');
+    const u = (t - S.s14) / (S.s15 - S.s14);
+    const bp = Wp(OF, -1.7, 0, -1.4);
+    const pos = V(OF.x - .9, 1.55, 1.6).lerp(V(OF.x - 1.1, 1.5, 1.0), sm(u)); kamera(pos, V(OF.x - 1.8, 1.15, -1.6), 46, .003, pos.distanceTo(bp));
+    bug.set(bp, V(1, 0, .3), { gelaehmt: 1, itemV: 'zeitung', armV: [1.75, -1.75], armH: [1.5, -1.6], look: [-.5, .25], halb: .1, mund: { smile: .3 } });
+    P(() => gehirn(540, 380, 1.05, t, Wt(135) - .1, S.s15 - Wt(135) + .2));
+  } else if (t < S.s16) {
+    // Er schreibt die Doktorarbeit zu Ende
+    stimmung('buero');
+    const u = (t - S.s15) / (S.s16 - S.s15);
+    const sp = Wp(OF, 0, 0, -1.05);
+    const pos = V(OF.x + 2.7, 1.45, -.9).lerp(V(OF.x + 2.3, 1.4, -1.05), sm(u)); kamera(pos, V(OF.x - .4, 1.05, -1.3), 44, .003, pos.distanceTo(sp));
+    const schr = Math.sin(t * 14) * .12;
+    bug.set(sp, V(0, 0, -1), { sitzAuf: H.OF_SITZ, gelaehmt: 1, armV: [1.25 + schr, -1.3], itemV: 'griffel', armH: [1.05, -.95], look: [.4, .45], mund: { smile: .3 } });
+    P(() => { if (t > Wt(142) - .15) urkunde(t, Wt(142) - .15); if (t > Wt(144)) stempelPop('FERTIG ✓', 700, 880, t, Wt(144), { px: 96, farbe: '#2f9a4a', dauer: 1, rot: -.15 }); });
+  } else if (t < S.s17) {
+    // zurück an dasselbe Institut
+    stimmung('tag');
+    const u = (t - S.s16) / (S.s17 - S.s16);
+    const fl = H.fahne.geometry.attributes.position; for (let i = 0; i < fl.count; i++) { const x0 = H.fahneBase[i * 3]; fl.array[i * 3 + 2] = Math.sin(x0 * 2.5 - t * 6) * .15 * (x0 + 1); } fl.needsUpdate = true;
+    const b = geh(Wp(EX, .4, 0, -6), Wp(EX, .3, 0, -15), t, S.s16, 3.4);
+    const pos = b.p.clone().add(V(1.0, 1.5, 3.8)); kamera(pos, b.p.clone().add(V(-.2, 1.6, -8)), 46, .0015, pos.distanceTo(b.p));
+    bug.set(b.p, V(-.1, 0, -1), { walk: b.walk, phase: b.phase, gelaehmt: 1, itemV: 'kofferZu', armV: [.2 + Math.sin(b.phase) * .3, -.1], armH: [.3 - Math.sin(b.phase) * .3, -.2], look: [.3, 0], mund: { smile: .4 } });
+    kol[0].set(Wp(EX, -1.4, 0, -18), V(.6, 0, 1), { armV: [2.7 + Math.sin(t * 9) * .3, -2.6], handV: 'fuenf', armH: [.3, -.2], mund: { art: 'grinsen' }, look: [.4, 0] });
+    kol[1].set(Wp(EX, 1.8, 0, -19), V(-.6, 0, 1), { armV: [.3, -.2], armH: [.3, -.2], mund: { smile: .6 }, look: [-.4, 0] });
+    P(() => { if (t > Wt(147) - .1) pop('ZURÜCK INS INSTITUT', 540, 330, t, Wt(147) - .1, { px: 96, dauer: S.s17 - Wt(147) + .1, steig: 3 }); });
+  } else if (t < S.s18) {
+    // jahrelang geheim gehalten
+    stimmung('kontroll');
+    const u = (t - S.s17) / (S.s18 - S.s17);
+    const pos = V(CR.x + 1.5, 1.6, 1.5).lerp(V(CR.x + 1.0, 1.6, .5), sm(u)); kamera(pos, V(CR.x - .5, 1.5, -3.6), 46, .004, 3);
+    vig = .35;
+    P(() => { o2.fillStyle = 'rgba(10,10,20,.45)'; o2.fillRect(0, 0, 1080, 1920); akte(t, S.s17 + .05); if (t > Wt(157) - .05) stempelPop('GEHEIM', 540, 560, t, Wt(157) - .05, { px: 150, dauer: S.s18 - Wt(157) + .1, rot: -.18 }); });
+  } else if (t < S.s19) {
+    // lebt noch Jahrzehnte weiter
+    stimmung('tag');
+    const u = (t - S.s18) / (S.s19 - S.s18);
+    const fl = H.fahne.geometry.attributes.position; for (let i = 0; i < fl.count; i++) { const x0 = H.fahneBase[i * 3]; fl.array[i * 3 + 2] = Math.sin(x0 * 2.5 - t * 6) * .15 * (x0 + 1); } fl.needsUpdate = true;
+    const bp = Wp(EX, -2.5, 0, -8);
+    const pos = V(EX.x - 1.2, 1.55, -3.2).lerp(V(EX.x - 1.6, 1.55, -4.6), sm(u)); kamera(pos, V(EX.x - 2.6, 1.4, -8.2), 42, .004, pos.distanceTo(bp));
+    bug.set(bp, V(1, 0, .4), { alt: true, gelaehmt: 1, armV: [.3, -.2], armH: [.3, -.2], look: [.4, 0], mund: { smile: .5 } });
+    P(() => { jahre(t, Wt(160) - .2, Wt(163) + .3); if (t > Wt(162) - .1) pop('JAHRZEHNTE', 540, 860, t, Wt(162) - .1, { px: 120, dauer: S.s19 - Wt(162) + .1, steig: 3 }); });
+  } else {
+    // Finale: der Tunnel, der Strahl glimmt – der Mann, der hineinsah. Und überlebte.
+    const d = t - S.s19, u = d / (S.END - S.s19);
+    const pos = bahn([V(-1.0, 1.6, TUN.gapZ + 1.6), V(-1.3, 1.9, TUN.gapZ + 4), V(-1.5, 2.3, TUN.gapZ + 8)], sm(u)); kamera(pos, V(.2, 1.4, TUN.gapZ - 1), lerp(42, 50, sm(u)), .0015, pos.distanceTo(BUG_GAP));
+    bug.set(BUG_GAP, V(.8, 0, -.6), { look: [.6, .2], armV: [.3, -.2], armH: [.3, -.2], mund: { smile: .3 } });
+    H.setStrahl(-70, 8, .45 + .1 * Math.sin(t * 8)); H.strahlLicht.intensity = 2.5; warnAn = 1;
+    P(() => { if (t > Wt(165) - .1) box2('DER MANN IM TEILCHENSTRAHL', ss((t - Wt(165) + .1) / .25), 540, 300, '#2a3a5a', 78);
+      if (t > Wt(173) - .1) pop('…UND ÜBERLEBTE', 540, 480, t, Wt(173) - .1, { px: 130, dauer: S.END - Wt(173) + .1, steig: 2 }); });
+    fade = ss((t - (S.END - .6)) / .55); vig = .5;
+  }
+
+  // Animationen der Welt
+  for (const [i, w] of H.warn.entries()) { w.rot.rotation.x = t * 7 + i; w.kegel.visible = warnAn > 0; w.kap.material.color.set(warnAn > 0 ? (Math.sin(t * 14 + i) > 0 ? '#ffa02a' : '#ff6a1a') : '#5a3010'); }
+  for (const [i, tx] of H.crt.entries()) L.zeichneCRT(tx, t, i === 2 ? crtModus : (crtModus === 'alarm' ? 'alarm' : 'sinus'), i);
+  for (const [i, tx] of H.lampenTex.entries()) L.zeichneLampen(tx, t, lampRot, i);
+  L.zeichneGeraet(t, stoerung || t < S.s6);
+  if (wantOf !== ofNacht) { L.zeichneOfFenster(wantOf); ofNacht = wantOf; }
+  for (const l of H.ofDecke) l.visible = !wantOf;
+
+  if (shake) { cam.position.x += Math.sin(t * 91) * shake; cam.position.y += Math.cos(t * 77) * shake; cam.updateMatrixWorld(); }
+  const fokus = cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(4));
+  sun.target.position.copy(fokus); sun.position.copy(fokus).addScaledVector(SDIR, 60);
+  grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = Math.min(1, flash); grade.uniforms.uRot.value = rotv; grade.uniforms.uFade.value = fade; grade.uniforms.uVig.value = vig; grade.uniforms.uSepia.value = sepia;
+  composer.render();
+  for (const f of LATER) f();
+  untertitel(t);
+};
+function puls(t, t0, d = .35) { return ss((t - t0) / .08) * (1 - ss((t - t0 - d) / .15)); }
+await document.fonts.load('900 100px Inter');
+window.renderAt(0);
+window.ready = true;
+</script></body></html>

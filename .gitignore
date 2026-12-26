@@ -1,0 +1,29 @@
+# Installierte Pakete
+node_modules
+__pycache__/
+*.pyc
+*-env/
+
+# Erzeugte Dateien (Bilder, Ton, fertige Videos, Protokolle)
+frames/
+chkframes/
+*.mp4
+*.mov
+*.wav
+*.mp3
+*.npy
+*.log
+log*.txt
+
+# Privates
+.env
+.env.*
+*.pem
+*.key
+produkt_screen.png
+produkt_alt.png
+
+# Fremde Downloads (siehe README)
+video/flug/dl/
+video/flug/echt/*.png
+*.glb

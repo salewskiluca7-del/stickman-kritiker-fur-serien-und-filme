@@ -1,0 +1,7 @@
+{0}This cathedral had a giant {1}hole in its roof, and {2}nobody knew how to close it. {3}Then a goldsmith showed up with an {4}egg.
+{5}Florence, {6}1418. They had been building this church for over a {7}hundred years. {8}But they left a gap in the middle, {9}forty meters wide. {10}The plan was, {11}someone will figure it out.
+{12}Normally, you build a dome on top of a giant {13}wooden frame. {14}But this one was too wide and {15}too high. {16}So the city held a {17}contest. {18}And a goldsmith named Brunelleschi said, I can do it {19}without the frame.
+{20}They asked him how. He {21}refused to tell them. {22}Instead, the story goes, he pulled out an {23}egg. Whoever can make this stand up, builds the dome. {24}Everybody {25}failed. {26}Then he {27}smashed the bottom on the table. And it stood. {28}They said, we could have done that {29}too! {30}He said, yes. You could build the dome too, if I {31}showed you my plan.
+{32}He got the {33}job. {34}He built two domes, one {35}inside the other. {36}He laid the bricks in a {37}zigzag, so they held themselves {38}up. {39}And he invented a giant crane, powered by {40}oxen.
+{41}Sixteen years later, the {42}hole was gone. {43}And six hundred years later, it's still the biggest {44}brick dome in the world.
+{45}But he never wrote down {46}how he did it. {47}Experts are still {48}arguing about it. {49}So maybe we should just ask the {50}egg.

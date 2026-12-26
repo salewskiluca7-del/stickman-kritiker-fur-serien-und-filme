@@ -1,0 +1,15 @@
+<!DOCTYPE html><html><body style="margin:0"><canvas id="c" width="1920" height="2160" style="width:1920px"></canvas><script type="module">
+import { stick, CW, CH, FY } from './stick.js'; import { F } from './leute.js';
+const c = document.getElementById('c'), g = c.getContext('2d');
+await Promise.all(['900 40px Inter','800 40px Inter'].map(f => document.fonts.load(f)));
+const bg = g.createLinearGradient(0, 0, 0, 2160); bg.addColorStop(0, '#2a78e0'); bg.addColorStop(1, '#8ac8ff'); g.fillStyle = bg; g.fillRect(0, 0, 1920, 2160);
+const fig = (x, y, h, o) => { const T = document.createElement('canvas'); T.width = CW; T.height = CH; const q = T.getContext('2d'); stick(q, { ...F.kritiker, t: .4, blink: 0, ...o }); const k = h / 1000; g.save(); g.fillStyle = 'rgba(20,20,80,.25)'; g.beginPath(); g.ellipse(x, y, 190 * k, 30 * k, 0, 0, 7); g.fill(); g.drawImage(T, x - CW * k / 2, y - FY * k, CW * k, CH * k); g.restore(); };
+const txt = (s, x, y, z = 34, f = '#fff') => { g.font = `900 ${z}px Inter`; g.textAlign = 'center'; g.lineWidth = z * .22; g.strokeStyle = '#1c1533'; g.lineJoin = 'round'; g.strokeText(s, x, y); g.fillStyle = f; g.fillText(s, x, y); };
+fig(330, 960, 760, { m: 'stolz', armV: [160, 30], armH: [-150, 60], inV: 'popcorn', look: [.2, 0] });
+fig(1000, 960, 760, { sessel: 1, sitz: 1, m: 'froh', b3: 1, armV: [170, 110], armH: [-140, 120], inV: 'popcorn' });
+fig(1500, 960, 760, { m: 'stolz', armV: [236, 20], armH: [-120, 100], inV: 'tafel:9' });
+const R = [[{ m: 'schock', armV: [150, -160], armH: [-150, -160], flatter: 1, geh: 1 }], [{ m: 'boese', armV: [130, 90], armH: [-130, 90], look: [.6, 0] }], [{ m: 'lach', armV: [90, 130], armH: [-90, 130], hop: 40 }], [{ m: 'skept', armV: [60, -10], armH: [-80, 110], look: [.5, -.6] }], [{ m: 'traurig', traene: 1, look: [0, .5] }], [{ m: 'angst', schweiss: 1, lauf: 1, geh: 2.2 }]];
+R.forEach(([o], i) => fig(170 + i * 316, 1500, 440, o));
+fig(330, 2080, 480, { m: 'schock', armV: [236, 20], inV: 'tafel:2', armH: [-100, 100] }); fig(760, 2080, 480, { m: 'skept', armV: [236, 20], inV: 'tafel:6.5', armH: [-100, 100] }); fig(1180, 2080, 480, { m: 'lach', armV: [236, 20], inV: 'tafel:10', armH: [-140, -120] }); fig(1610, 2080, 480, { rueck: 1, geh: 1 });
+window.ready = true;
+</script></body></html>

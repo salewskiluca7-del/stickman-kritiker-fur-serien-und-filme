@@ -1,0 +1,210 @@
+function zyklus(t, a) {   // Kreislauf-Grafik: 33 Jahre
+  if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(540, 820); const b = .8 + .2 * Math.min(1, a); o2.scale(b, b);
+  o2.lineWidth = 26; o2.strokeStyle = OL; o2.beginPath(); o2.arc(0, 0, 300, 0, 7); o2.stroke(); o2.lineWidth = 14; o2.strokeStyle = '#9ab8ff'; o2.stroke();
+  for (let i = 0; i < 3; i++) { const w = t * 1.2 + i * Math.PI * 2 / 3; o2.save(); o2.rotate(w); o2.translate(300, 0); o2.beginPath(); o2.moveTo(-34, -10); o2.lineTo(0, 40); o2.lineTo(34, -10); o2.closePath(); o2.fillStyle = '#9ab8ff'; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke(); o2.restore(); }
+  o2.font = '900 76px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+  for (const [txt, w] of [['1953', -Math.PI / 2], ['1986', Math.PI / 6], ['2019', Math.PI * 5 / 6]]) { const x = Math.cos(w) * 300, y = Math.sin(w) * 300; o2.lineWidth = 18; o2.strokeStyle = OL; o2.strokeText(txt, x, y); o2.fillStyle = '#fff'; o2.fillText(txt, x, y); }
+  o2.font = '900 190px Inter'; o2.lineWidth = 26; o2.strokeText('33', 0, -20); o2.fillStyle = '#ffd23f'; o2.fillText('33', 0, -20); o2.font = '900 64px Inter'; o2.lineWidth = 16; o2.strokeText('YEARS', 0, 100); o2.fillStyle = '#fff'; o2.fillText('YEARS', 0, 100);
+  o2.restore(); }
+function lupe(x, y, r, t, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(x + Math.sin(t * 1.5) * 20, y + Math.cos(t * 1.2) * 14);
+  o2.lineCap = 'round'; o2.lineWidth = 60; o2.strokeStyle = OL; o2.beginPath(); o2.moveTo(r * .7, r * .7); o2.lineTo(r * 1.5, r * 1.5); o2.stroke(); o2.lineWidth = 40; o2.strokeStyle = '#6a4a2a'; o2.stroke();
+  o2.beginPath(); o2.arc(0, 0, r, 0, 7); o2.fillStyle = 'rgba(200,230,255,.12)'; o2.fill(); o2.lineWidth = 34; o2.strokeStyle = OL; o2.stroke(); o2.lineWidth = 20; o2.strokeStyle = '#c9ccd4'; o2.stroke();
+  o2.beginPath(); o2.arc(-r * .3, -r * .3, r * .5, Math.PI * 1.1, Math.PI * 1.5); o2.lineWidth = 14; o2.strokeStyle = 'rgba(255,255,255,.6)'; o2.stroke(); o2.restore(); }
+
+const zus = new Figur('zuschauer', 1.8, { haar: '#2a1a12' });
+const kind = new Figur('kind', 1.3, { haar: '#5a3a1e' });
+const such = [new Figur('buero', 1.82, { haar: '#3a2418' }), new Figur('buero2', 1.72, { haar: '#6a3a1a' }), new Figur('mensch', 1.86, { haar: '#8a8070' })];
+const ALLE = [zus, kind, ...such];
+
+const S = {};
+[17, 25, 32, 36, 40, 50, 58, 69, 77, 94, 102, 116, 126].forEach((w, i) => S['s' + (i + 2)] = Wt(w) - .2);
+S.END = We(WORTE.length - 1) + 1.3;
+window.S = S; window.CAM = cam;
+const WO = P.WOHN, ST = P.STADT, WA = P.WALD, TU = P.TUNNEL, BR = P.BRETT;
+const SOFA = { y: H.SOFA.y, boden: 0 };
+const KOPF_Z = V(WO.x, 1.35, WO.z + 1.2);
+const zusSitz = Wp(WO, 0, 0, 1.2);
+const handPos = (f, p, dir) => p.clone().add(V(dir.x * .25, f.H * .5, dir.z * .25));
+
+window.renderAt = function (t) {
+  T = t; o2.clearRect(0, 0, 1080, 1920); LATER.length = 0;
+  let flash = 0, rotv = 0, fade = 0, vig = .55, mono = 0, sep = 0; grade.uniforms.uFlashFarbe.value.setRGB(1, 1, 1);
+  const w = { lampen: [], hoehle: 0, faeden: 0 };
+  for (const f of ALLE) f.hide();
+  const std0 = { armV: [.3, -.2], armH: [.3, -.2] };
+  P.tvZeichnen('menue', t, 0);
+  H.tvLicht.intensity = 3; H.tvLicht.color.set('#8ab4ff');
+
+  if (t < S.s2) {
+    // HOOK: Zuschauer scrollt gelangweilt, dann Zoom in den Fernseher
+    stimmung('wohn');
+    const zoom = Wt(9) - .1;
+    if (t < zoom) {
+      const u = sm(t / zoom);
+      P.tvZeichnen('menue', t, (t * .35) % 1.2);
+      H.tvLicht.intensity = 3 + Math.sin(t * 9) * .6;
+      const klick = Math.max(0, Math.sin(t * 5.5)) ** 6;
+      zus.set(zusSitz, V(0, 0, -1), { sitzAuf: SOFA, armV: [1.25 + klick * .12, -.9], itemV: 'fb', armH: [.35, -.1], halb: .45, look: [0, -.1], mund: { smile: -.25 }, brauen: .3, lean: -.06 });
+      const pos = bahn([V(WO.x + 1.9, .95, WO.z - 2.2), V(WO.x + 1.2, 1.1, WO.z - 1.4), V(WO.x + .45, 1.2, WO.z - .75)], u);
+      const ziel = V(WO.x, lerp(1.05, 1.22, u), WO.z + 1.2);
+      kamera(pos, ziel, 46, .004, pos.distanceTo(ziel));
+      D(() => { pop('NOTHING TO WATCH?', 540, 330, t, .05, { px: 104, farbe: '#fff', dauer: zoom - .05, steig: 2 }); });
+    } else {
+      const u = cl((t - zoom) / (S.s2 - zoom)), k = u * u * (3 - 2 * u);
+      const uw = cl((t - Wt(13)) / (Wt(16) - Wt(13) + .2));
+      P.tvZeichnen(uw > 0 ? 'auswahl' : 'menue', t, uw > 0 ? uw : .45, 4);
+      H.tvLicht.intensity = 3 + uw * 2; H.tvLicht.color.set(uw > .3 ? '#b8d0ff' : '#8ab4ff');
+      zus.set(zusSitz, V(0, 0, -1), { sitzAuf: SOFA, armV: [1.3, -.9], itemV: 'fb', armH: [.35, -.1], silhouette: '#0c0b12' });
+      const pos = V(WO.x + lerp(.55, 0, k), lerp(1.55, 1.42, k), WO.z + lerp(3.1, -1.0, Math.pow(k, 1.2)));
+      kamera(pos, V(WO.x, 1.42, WO.z - 3.06), 50, .002, pos.distanceTo(V(WO.x, 1.42, WO.z - 3.06)));
+      flash = ss((t - (S.s2 - .18)) / .18) * .9;
+      D(() => { if (t > Wt(13) - .1) pop('PERFECT', 540, 330, t, Wt(13) - .1, { px: 150, farbe: '#ffd23f', dauer: S.s2 - Wt(13) + .1, steig: 2 }); });
+    }
+  } else if (t < S.s3) {
+    // Kleinstadt in Deutschland
+    stimmung('stadt');
+    const u = sm((t - S.s2) / (S.s3 - S.s2));
+    const pos = V(ST.x + lerp(-1.5, 1.2, u), lerp(9, 2.6, u), ST.z + lerp(9, 3.5, u)); kamera(pos, V(ST.x, lerp(2, 5, u), ST.z - 40), 50, .001, 20);
+    flash = (1 - ss((t - S.s2) / .3)) * .9;
+    D(() => { if (t > Wt(22) - .1) box2('SMALL GERMAN TOWN', ss((t - Wt(22) + .1) / .2), 540, 300, '#2a2440', 88, '#ffd23f'); });
+  } else if (t < S.s4) {
+    // Junge verschwindet im Wald
+    stimmung('wald');
+    const u = (t - S.s3) / (S.s4 - S.s3), weg = Wt(28) + .15;
+    const g = geh(Wp(WA, -1.6, 0, -3), Wp(WA, .6, 0, -3.6), t, S.s3, 2.4);
+    if (t < weg + .35) {
+      const fl = t < weg ? 1 : (Math.sin(t * 70) > 0 ? .9 : 0) * (1 - (t - weg) / .35);
+      kind.set(g.p, V(1, 0, -.2), { walk: g.walk * .8, phase: g.phase, armV: [1.4, -.3], itemV: 'lampe', armH: [.3 - Math.sin(g.phase) * .25, -.2], look: [.6, 0], mund: { smile: -.1 }, brauen: .4 }, fl);
+      if (fl > 0) w.lampen.push({ p: handPos(kind, g.p, V(1, 0, 0)), ziel: g.p.clone().add(V(5, 0, -1.5)) });
+    }
+    const pos = V(WA.x + lerp(-.6, -.2, u), lerp(1.1, 1.0, u), WA.z + lerp(1.8, 1.4, u)); kamera(pos, V(WA.x - .3, .9, WA.z - 3.3), 48, .004, 4.8);
+    flash = Math.max((1 - ss((t - S.s3) / .2)) * .7, puls(t, weg + .3, .1) * .6); if (t > weg) grade.uniforms.uFlashFarbe.value.setRGB(.6, .75, 1);
+    D(() => { if (t > weg + .35) stempelPop('GONE', 540, 760, t, weg + .35, { px: 150, dauer: 3 }); });
+  } else if (t < S.s5) {
+    // Suchtrupp mit Taschenlampen
+    stimmung('wald');
+    const u = (t - S.s4) / (S.s5 - S.s4);
+    such.forEach((f, i) => { const x = -1.7 + i * 1.7, z = -2.5 - (i % 2) * .8, p = Wp(WA, x, 0, z + u * .6); const sw = Math.sin(t * 1.3 + i * 2) * .6;
+      f.set(p, V(sw, 0, 1), { armV: [1.45, -.2], itemV: 'lampe', armH: i === 1 ? [2.3, -3.6] : [.3, -.2], handH: 'fuenf', mund: { art: 'o', auf: .4 + .3 * Math.sin(t * 5 + i) }, look: [sw, 0], brauen: .6 });
+      w.lampen.push({ p: handPos(f, p, V(sw * .5, 0, 1)), ziel: p.clone().add(V(sw * 4, 0, 6)) }); });
+    const pos = V(WA.x + lerp(.4, 0, u), lerp(1.3, 1.4, u), WA.z + lerp(4.2, 3.6, u)); kamera(pos, V(WA.x, 1.1, WA.z - 2.6), 50, .003, 6);
+    D(() => { if (t > Wt(32) - .1) pop('WHERE ARE YOU?!', 540, 300, t, Wt(32) - .1, { px: 110, farbe: '#fff', dauer: S.s5 - Wt(32) + .1, steig: 2, wackel: true }); });
+  } else if (t < S.s6) {
+    // Vermisst-Plakat im Regen
+    stimmung('stadt');
+    const u = (t - S.s5) / (S.s6 - S.s5), pz = V(ST.x - 3.52, 1.6, ST.z - 1);
+    const pos = V(ST.x + lerp(-2.4, -2.75, sm(u)), lerp(1.5, 1.6, u), ST.z + lerp(-.3, -.75, sm(u))); kamera(pos, pz, 40, .006, pos.distanceTo(pz));
+    D(() => { if (t > Wt(37) - .1) stempelPop('NOT FOUND', 540, 1520, t, Wt(37) - .1, { px: 120, dauer: 3, rot: -.12 }); });
+  } else if (t < S.s7) {
+    // Er ist nicht weg – er ist in einer anderen Zeit (Sepia)
+    stimmung('wald');
+    const u = (t - S.s6) / (S.s7 - S.s6), zeit = Wt(45) - .1;
+    sep = ss((t - zeit) / .25);
+    const kp = Wp(WA, .2, 0, -2.6);
+    kind.set(kp, V(Math.sin(t * .9), 0, 1), { armV: [1.3, -.3], itemV: 'lampe', armH: [.3, -.2], augen: 'gross', look: [Math.sin(t * .9) * .8, -.1], mund: { art: 'o', auf: .2 }, brauen: .7, schweiss: t > zeit ? 1 : 0 });
+    w.lampen.push({ p: handPos(kind, kp, V(Math.sin(t * .9), 0, 0)), ziel: kp.clone().add(V(Math.sin(t * .9) * 5, 0, 3)) });
+    const pos = V(WA.x + lerp(.6, .3, sm(u)), lerp(1.0, .95, u), WA.z + lerp(.6, -.1, sm(u))); kamera(pos, V(WA.x + .2, .85, kp.z), 46, .005, pos.distanceTo(kp));
+    flash = puls(t, zeit - .05, .12) * .8;
+    D(() => { if (t < zeit && t > Wt(43) - .1) pop('NOT GONE', 540, 300, t, Wt(43) - .1, { px: 140, farbe: '#fff', dauer: zeit - Wt(43) + .1, steig: 2 });
+      if (t > zeit) pop('ANOTHER TIME', 540, 300, t, zeit, { px: 130, farbe: '#ffd23f', dauer: S.s7 - zeit, steig: 1 }); });
+  } else if (t < S.s8) {
+    // Tief im Wald: die Höhle
+    stimmung('wald');
+    const u = sm((t - S.s7) / (S.s8 - S.s7));
+    w.hoehle = ss((t - Wt(57)) / .6) * .8 + .2;
+    const pos = V(WA.x + lerp(.6, 0, u), lerp(1.7, 1.5, u), WA.z + lerp(1, -11, u)); kamera(pos, V(WA.x, 1.6, WA.z - 17.6), 48, .003, pos.distanceTo(V(WA.x, 1.4, WA.z - 17.6)));
+    D(() => { if (t > Wt(57) - .1) box2('A CAVE', ss((t - Wt(57) + .1) / .2), 540, 300, '#1a2a3a', 110, '#9ab8ff'); });
+  } else if (t < S.s9) {
+    // Zeittunnel: 2019 – 1986 – 1953
+    stimmung('tunnel');
+    const u = (t - S.s8) / (S.s9 - S.s8), z = lerp(0, -95, u * u * .4 + u * .6);
+    const j86 = Wt(66) - .1, j53 = Wt(68) - .1;
+    sep = t < j86 ? 0 : t < j53 ? .55 : 1;
+    const farbe = t < Wt(64) - .1 ? '#7ab0ff' : t < j86 ? '#9ad0ff' : t < j53 ? '#ffb060' : '#e8d8b0'; w.tunnelFarbe = farbe; w.tunnelZ = z;
+    const pos = V(TU.x + Math.sin(t * 1.3) * .25, Math.cos(t * 1.1) * .2, TU.z + z); cam.up.set(Math.sin(t * .5) * .15, 1, 0).normalize(); kamera(pos, pos.clone().add(V(0, 0, -5)), 62, .001, 5); cam.up.set(0, 1, 0);
+    flash = Math.max((1 - ss((t - S.s8) / .25)) * .8, puls(t, Wt(64) - .15, .1) * .5, puls(t, j86 - .05, .1) * .6, puls(t, j53 - .05, .1) * .6);
+    D(() => { zoomlinien(540, 960, t, .8, '#cfe0ff');
+      if (t > Wt(64) - .1 && t < j86) pop('2019', 540, 820, t, Wt(64) - .1, { px: 260, farbe: '#9ad0ff', dauer: j86 - Wt(64) + .1, steig: 0 });
+      if (t > j86 && t < j53) pop('1986', 540, 820, t, j86, { px: 260, farbe: '#ffb060', dauer: j53 - j86, steig: 0 });
+      if (t > j53) pop('1953', 540, 820, t, j53, { px: 260, farbe: '#f4e4c0', dauer: S.s9 - j53 + .1, steig: 0 }); });
+  } else if (t < S.s10) {
+    // Alle 33 Jahre beginnt alles von vorn
+    stimmung('stadt');
+    const u = (t - S.s9) / (S.s10 - S.s9), a = lerp(-.3, .3, sm(u));
+    const pos = V(ST.x + Math.sin(a) * 16, 18, ST.z - 10 + Math.cos(a) * 16); kamera(pos, V(ST.x, 0, ST.z - 12), 50, .001, 20);
+    vig = .45; flash = (1 - ss((t - S.s9) / .3)) * .8;
+    D(() => { o2.save(); o2.fillStyle = 'rgba(0,0,0,.35)'; o2.fillRect(0, 0, 1080, 1920); o2.restore(); zyklus(t, ss((t - Wt(70) + .2) / .3)); });
+  } else if (t < S.s11) {
+    // Vier Familien – alle verbunden
+    stimmung('brett');
+    const u = (t - S.s10) / (S.s11 - S.s10);
+    w.faeden = Math.floor(lerp(0, 14.99, cl((t - Wt(86)) / (Wt(93) - Wt(86)))));
+    const pos = V(BR.x + lerp(-.6, .3, sm(u)), lerp(1.9, 1.8, u), BR.z + lerp(4.2, 3.2, sm(u))); kamera(pos, V(BR.x - .1, 1.75, BR.z), 50, .003, pos.distanceTo(V(BR.x, 1.75, BR.z)));
+    D(() => { if (t > Wt(77) - .1) box2('4 FAMILIES', ss((t - Wt(77) + .1) / .2) * (1 - ss((t - Wt(86) + .3) / .15)), 540, 300, '#2a2440', 110, '#ffd23f');
+      if (t > Wt(87) - .1) pop('ALL CONNECTED', 540, 300, t, Wt(87) - .1, { px: 120, farbe: '#ff4a4a', dauer: Wt(92) - Wt(87), steig: 1 });
+      if (t > Wt(92) - .1) pop('?!', 540, 300, t, Wt(92) - .1, { px: 220, farbe: '#ffd23f', dauer: S.s11 - Wt(92) + .1, steig: 1, wackel: true }); });
+    w.faeden = Math.max(w.faeden, 0);
+  } else if (t < S.s12) {
+    // Jedes Detail zählt (Lupe)
+    stimmung('brett'); w.faeden = 15;
+    const u = (t - S.s11) / (S.s12 - S.s11), f = H.fotos[4].position.clone().add(BR);
+    const pos = f.clone().add(V(lerp(.5, .15, sm(u)), lerp(-.1, 0, u), lerp(1.8, 1.2, sm(u)))); kamera(pos, f, 40, .006, pos.distanceTo(f));
+    D(() => { const [fx, fy] = proj(f); lupe(fx, fy, 230, t, ss((t - S.s11 - .1) / .3)); if (t > Wt(99) - .1) box2('EVERY DETAIL MATTERS', ss((t - Wt(99) + .1) / .2), 540, 300, '#2a2440', 84, '#ffd23f'); });
+  } else if (t < S.s13) {
+    // 3 Staffeln, echtes Ende
+    stimmung('wohn');
+    const u = (t - S.s12) / (S.s13 - S.s12), schnitt = Wt(110) - .1;
+    P.tvZeichnen('folge', t, u);
+    H.tvLicht.color.set('#9ab8ff'); H.tvLicht.intensity = 3.5 + Math.sin(t * 7) * .8;
+    if (t < schnitt) {
+      const k = sm((t - S.s12) / (schnitt - S.s12));
+      zus.set(zusSitz, V(0, 0, -1), { sitzAuf: SOFA, armV: [1.6, -1.8], itemV: 'popcorn', armH: [.35, -.1], silhouette: '#0c0b12' });
+      const pos = V(WO.x + lerp(0, .7, k), lerp(1.42, 1.7, k), WO.z + lerp(-2.45, 3.4, Math.pow(k, .8)));
+      kamera(pos, V(WO.x, 1.3, WO.z - 3.06), 50, .002, pos.distanceTo(V(WO.x, 1.4, WO.z - 3)));
+      flash = (1 - ss((t - S.s12) / .25)) * .8;
+    } else {
+      const k = sm((t - schnitt) / (S.s13 - schnitt));
+      const mampf = Math.max(0, Math.sin(t * 6)) ** 3;
+      zus.set(zusSitz, V(0, 0, -1), { sitzAuf: SOFA, armH: [1.5, -1.7], itemH: 'popcorn', armV: [2.15 + mampf * .15, -4.2], handV: 'faust', augen: 'gross', look: [0, -.2], mund: { art: 'o', auf: .2 + mampf * .3 }, brauen: .2 });
+      const pos = V(WO.x + lerp(.9, .6, k), lerp(1.1, 1.2, k), WO.z + lerp(-.6, -.2, k)); kamera(pos, KOPF_Z.clone().add(V(0, -.15, 0)), 46, .004, pos.distanceTo(KOPF_Z));
+    }
+    D(() => { if (t > Wt(104) - .1) box2('3 SEASONS', ss((t - Wt(104) + .1) / .2), 540, 300, '#2a2440', 110, '#ffd23f');
+      if (t > Wt(108) - .1) box2('REAL ENDING', ss((t - Wt(108) + .1) / .2), 540, 470, '#1a3a24', 100, '#fff'); });
+  } else if (t < S.s14) {
+    // Titel: Dark auf Netflix
+    stimmung('wohn');
+    const u = (t - S.s13) / (S.s14 - S.s13);
+    P.tvZeichnen('titel', t); H.tvLicht.color.set('#b8d0ff'); H.tvLicht.intensity = 4;
+    const z = V(WO.x, 1.42, WO.z - 3.06); const pos = V(WO.x + lerp(.8, .3, sm(u)), lerp(1.3, 1.4, u), WO.z + lerp(1.0, .1, sm(u))); kamera(pos, z.clone().add(V(0, -.55, 0)), 50, .002, pos.distanceTo(z));
+    D(() => { if (t > Wt(125) - .1) pop('NETFLIX', 540, 1530, t, Wt(125) - .1, { px: 140, farbe: '#e8202a', dauer: S.s14 - Wt(125) + .1, steig: 0 }); });
+  } else {
+    // CTA: welches Jahr?
+    stimmung('wohn');
+    const u = (t - S.s14) / (S.END - S.s14);
+    P.tvZeichnen('titel', t); H.tvLicht.color.set('#b8d0ff'); H.tvLicht.intensity = 3.5;
+    zus.set(zusSitz, V(0, 0, -1), { sitzAuf: SOFA, armV: [2.35, -3.3], handV: 'faust', armH: [1.2, -1.4], look: [.5, -.4], mund: { smile: .2 }, brauen: .4, tilt: .06 });
+    const pos = V(WO.x + lerp(.7, .45, sm(u)), lerp(1.15, 1.22, u), WO.z + lerp(-.6, -.3, sm(u))); kamera(pos, KOPF_Z.clone().add(V(0, -.2, 0)), 48, .004, pos.distanceTo(KOPF_Z));
+    D(() => { box2('WHICH YEAR?', ss((t - S.s14) / .2), 540, 300, '#2a2440', 110, '#ffd23f');
+      karte('1953', 250, 560, t, Wt(132) - .1, -.12, '#8a6a3a'); karte('1986', 830, 560, t, Wt(133), .1, '#c86a2a'); karte('2019', 540, 760, t, Wt(134), -.04, '#3a6ab0'); });
+    fade = ss((t - (S.END - .45)) / .4);
+  }
+
+  P.animWelt(t, w);
+  for (const f of ALLE) if (f.pend) { f._set(...f.pend); f.pend = null; }
+  const fokus = cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(5));
+  { const z = SDIR.clone().negate(), x = new THREE.Vector3(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x);
+    const tx = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+    const a = Math.round(fokus.dot(x) / tx) * tx, b = Math.round(fokus.dot(y) / tx) * tx, c = fokus.dot(z);
+    fokus.copy(x.multiplyScalar(a)).add(y.multiplyScalar(b)).add(z.multiplyScalar(c)); }
+  sun.target.position.copy(fokus); sun.position.copy(fokus).addScaledVector(SDIR, 60); sun.target.updateMatrixWorld();
+  grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = Math.min(1, flash); grade.uniforms.uRot.value = rotv; grade.uniforms.uFade.value = fade; grade.uniforms.uVig.value = vig; grade.uniforms.uSepia.value = sep; grade.uniforms.uMono.value = mono;
+  composer.render();
+  for (const f of LATER) f();
+  untertitel(t);
+};
+
+function puls(t, t0, d = .35) { return ss((t - t0) / .08) * (1 - ss((t - t0 - d) / .15)); }
+await document.fonts.load('900 100px Inter');
+window.renderAt(0);
+window.ready = true;
+</script></body></html>

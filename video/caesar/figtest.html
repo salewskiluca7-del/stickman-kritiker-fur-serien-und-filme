@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><body style="margin:0;background:#8ab"><canvas id="c" width="2400" height="1100"></canvas>
+<script type="module">
+import { figur, CW, CH } from './figur.js';
+const c = document.getElementById('c'), g = c.getContext('2d');
+const list = [
+ {typ:'caesar', mund:{art:'smile',smile:.7}, armV:[.4,-.4], armH:[.3,-.3], glanz:1},
+ {typ:'caesar', mund:{art:'grinsen'}, augen:'boese', armV:[2.2,-1.6], handV:'fuenf'},
+ {typ:'kapitaen', mund:{art:'smile',smile:.8,auf:.5}, goldzahn:true, armV:[2.0,-.8], itemV:'note20'},
+ {typ:'pirat', variante:0, mund:{art:'smile',smile:1,auf:.7}, augen:'zu', armV:[1.2,-1], itemV:'saebel', armH:[.3,.2]},
+ {typ:'pirat', variante:1, mund:{art:'o',auf:.8}, augen:'gross', armV:[.3,.2]},
+ {typ:'soldat', mund:{art:'smile',smile:.3}, armV:[1.0,-.5], itemV:'schild', armH:[.3,-.2]},
+ {typ:'begleiter', mund:{art:'smile',smile:.6}, armV:[2.6,.3], sitz:false},
+ {typ:'caesar', sitz:true, mund:{art:'schrei',auf:1}, wut:1, rot:.8, armV:[2.0,-.4], handV:'finger'},
+];
+list.forEach((o,i)=>{ const k=document.createElement('canvas'); k.width=CW; k.height=CH; figur(k.getContext('2d'), {t:1,...o}); g.drawImage(k, i*300, 0, 300, 300*CH/CW); });
+window.ok=1;
+</script></body></html>

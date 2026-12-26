@@ -1,0 +1,30 @@
+# Pause danach (s) | Text | Stil (normal/drama)
+# drama = langsamer, ruhiger, leiser, nicht beschleunigt
+0.45 | Was wäre, wenn dein gesamtes Leben nur ein Traum wäre? | normal
+0.15 | Du wachst auf. | normal
+0.40 | Ein ganz normaler Morgen. | normal
+0.10 | Du frühstückst … | normal
+0.40 | und willst zur Arbeit gehen. | normal
+0.10 | Doch auf dem Weg zur Arbeit … | normal
+0.60 | wirst du von einem Auto überfahren. | normal
+0.50 | Alles wird dunkel um dich. | drama
+0.55 | Das ist er also … | drama
+0.70 | der Tod? | drama
+0.35 | Plötzlich wird es wieder hell. | normal
+0.10 | Du siehst ein Krankenhausbett vor dir … | normal
+0.40 | und einen Spiegel. | normal
+0.20 | Du siehst anders aus als sonst. | normal
+0.60 | Wer ist das? | drama
+0.15 | Eine Ärztin kommt herein. | normal
+0.35 | Sie starrt dich an, als hätte sie einen Geist gesehen. | normal
+0.25 | Sie sagt: | normal
+0.70 | Sie lagen einunddreißig Jahre im Koma. | drama
+0.20 | Dein Zuhause. Deine Freunde. Dein ganzes Leben. | normal
+0.55 | Nichts davon ist je passiert. | drama
+0.40 | Viele Patienten auf der Intensivstation erzählen später von Träumen, die sich echter angefühlt haben als die Wirklichkeit. | normal
+0.15 | Du schaust aus dem Fenster. | normal
+0.40 | Diese Welt hast du noch nie gesehen. | normal
+0.20 | Da piept der Monitor. Immer schneller. | normal
+0.70 | Alles wird wieder dunkel … | drama
+0.15 | Du wachst auf. | normal
+2.00 | Ein ganz normaler Morgen. | normal

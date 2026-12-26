@@ -1,0 +1,22 @@
+<!DOCTYPE html><html><body style="margin:0;background:#9ab">
+<canvas id="c" width="4800" height="2200" style="width:2400px"></canvas>
+<script type="module">
+import { figur, CW, CH } from './figur.js';
+const c = document.getElementById('c'), G = c.getContext('2d');
+const L = [
+ { typ: 'lustig', armV: [2.1, -2.6], itemV: 'tasse', mund: { art: 'grinsen' } },
+ { typ: 'lustig', hut: 'zylinder', armV: [1.5, -.4], itemV: 'koffer', armH: [.3, 0] },
+ { typ: 'poisson', armV: [1.4, -1.2], itemV: 'geld', mund: { art: 'smile', smile: .8, auf: .5 } },
+ { typ: 'frau', armV: [1.3, -2.0], armH: [1.3, -2.0], brauen: 1, mund: { art: 'smile', smile: -.4 } },
+ { typ: 'gendarme', armV: [2.7, -1.6], itemV: 'pfeife', handV: 'faust' },
+ { typ: 'haendler', variante: 0, armV: [1.2, -.6], itemV: 'dokument' },
+ { typ: 'haendler', variante: 1, sitz: true, bein: 200, armV: [1.4, -1.8], itemV: 'zeitung' },
+ { typ: 'kellner', armV: [2.6, -2.2], itemV: 'tasse' },
+ { typ: 'pariser', variante: 2, armV: [.6, .3], walk: 1, phase: 1 },
+ { typ: 'lustig', sitz: true, bein: 190, armV: [1.6, -1.6], itemV: 'zeitung' },
+];
+L.forEach((o, i) => { const cv = document.createElement('canvas'); cv.width = CW; cv.height = CH; figur(cv.getContext('2d'), { t: 1, ...o }); G.drawImage(cv, (i % 5) * 960 * .95, Math.floor(i / 5) * 1100, CW * .7, CH * .7); });
+// Sitzlinien
+G.strokeStyle = 'red'; G.lineWidth = 3;
+window.ok = true;
+</script></body></html>

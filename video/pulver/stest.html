@@ -1,0 +1,6 @@
+<body style="margin:0;background:#8ec8f0"><canvas id=c width=1980 height=1260></canvas><script type=module>
+import {stick,CW,CH} from './stick.js'; import {F} from './leute.js'; import * as Z from './tiere.js';
+const x=document.getElementById('c').getContext('2d'); const L=[['pumper',{m:'stolz',inV:'shaker',armV:[150,-120],armH:[-130,-120]}],['pumper',{m:'schock',armV:[150,-160],armH:[-150,-160]}],['gym1',{m:'entschl',inV:'hantel',armV:[140,-100]}],['kaeser',{m:'froh',inV:'eimer',armV:[110,40]}],['kaeserin',{m:'lach'}],['prof',{m:'schock',inV:'flasche',armV:[130,-60]}],
+['kuh',{m:'froh',kau:1}],['kuh',{m:'schock',geh:1}],['schwein',{m:'lach'}],['schwein',{m:'traurig',traene:1,dreck:1}],['eiweiss',{m:'lach'}],['eiweiss',{m:'schock',arm:1}],['wasser',{m:'lach'}],['zucker',{m:'froh'}],['fisch',{m:'traurig'}],['ei',{m:'schock'}],['arbeiter',{inV:'dose',armV:[120,20]}],['pumper',{m:'lach',inV:'loeffel',armV:[130,-40]}]];
+L.forEach((e,i)=>{x.setTransform(.27,0,0,.27,(i%6)*325,Math.floor(i/6)*410);if(Z[e[0]])Z[e[0]](x,{t:1.23,...e[1]});else stick(x,{...F[e[0]],t:1.23,...e[1]});}); window.ready=true;
+</script>

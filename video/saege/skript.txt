@@ -1,0 +1,11 @@
+{0}The chainsaw was {1}not invented for {2}trees. {3}It was invented for {4}childbirth.
+{5}Scotland, {6}around seventeen eighty. {7}If a baby gets {8}stuck, there's almost nothing a doctor can do. {9}A {10}C-section? Back then, almost no mother {11}survived it.
+{12}So doctors tried something else. {13}They made the {14}pelvis {15}wider. {16}With a {17}small knife. {18}Sometimes even through {19}bone. {20}It was slow. And {21}real painkillers {22}didn't exist yet.
+{23}So two {24}Scottish doctors had an idea. {25}They took a {26}thin chain, {27}like the one in a pocket watch. {28}They added tiny {29}teeth, {30}and a {31}handle on each end.
+{32}Pull left, {33}pull right. {34}No {35}motor. No {36}gas. {37}And it went through bone much {38}faster.
+{40}About fifty years later, a German doctor added a {41}crank. {42}Now the chain ran in a {43}circle, around a long blade. {44}Looks {45}familiar?
+{50}Then medicine got better. {51}C-sections became {52}safe. {53}And the little saw {54}disappeared from the delivery room.
+{55}But then, someone looked at a {56}giant tree, and thought: {57}If it cuts {58}bone, {59}it cuts {60}wood.
+{61}In nineteen oh five, an American got a {62}patent for a {63}giant version. {64}For {65}redwood trees.
+{66}The first gas chainsaws weighed about {67}forty six kilos. {68}It took {69}two men to use one. {70}Only around nineteen fifty came a saw for just {71}one person.
+{72}So the next time you see a {73}lumberjack with a chainsaw, {74}remember: {75}The first one belonged {76}to a {77}doctor.

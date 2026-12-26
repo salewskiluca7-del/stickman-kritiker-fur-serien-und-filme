@@ -1,0 +1,21 @@
+<!DOCTYPE html><html><body style="margin:0;background:#8ab"><canvas id="c" width="2400" height="1100"></canvas>
+<script type="module">
+import { figur, CW, CH } from './figur.js';
+const c = document.getElementById('c'), g = c.getContext('2d');
+const list = [
+ {typ:'koenig', mund:{art:'smile',smile:.7}, armV:[1.7,-.9], itemV:'gift', armH:[.3,-.3]},
+ {typ:'koenig', alt:true, mund:{art:'o',auf:.3}, augen:'gross', armV:[1.6,-1.2], itemV:'phiole'},
+ {typ:'prinz', mund:{art:'smile',smile:.5}, gruen:.8, augen:'zu', armV:[1.2,-1], itemV:'tropfer'},
+ {typ:'vater', mund:{art:'smile',smile:.6,auf:.3}, armV:[2.0,-.8], itemV:'goldbecher'},
+ {typ:'hoefling', variante:0, mund:{art:'smile',smile:1,auf:.6}, armV:[1.2,-1], itemV:'schale'},
+ {typ:'hoefling', variante:1, mund:{art:'o',auf:.5}, armV:[.3,.2]},
+ {typ:'gefangener', gruen:1, augen:'spirale', mund:{art:'o',auf:.6}, ketten:true, armV:[1.4,-.8], itemV:'gift', armH:[.4,-.3]},
+ {typ:'waechter', mund:{art:'smile',smile:-.2}, armV:[2.4,-.4], itemV:'schwert', armH:[.3,-.2]},
+];
+list.forEach((o,i)=>{ const k=document.createElement('canvas'); k.width=CW; k.height=CH; figur(k.getContext('2d'), {t:1,...o}); g.drawImage(k, i*300, 0, 300, 300*CH/CW); });
+const k=document.createElement('canvas'); k.width=CW; k.height=CH; figur(k.getContext('2d'), {t:1,typ:'schreiber',armV:[1.3,-1.2],itemV:'griffel',armH:[1.2,-1.3],itemH:'rolle',mund:{art:'smile',smile:.4}}); g.drawImage(k, 0, 520, 300, 480);
+const k2=document.createElement('canvas'); k2.width=CW; k2.height=CH; figur(k2.getContext('2d'), {t:1,typ:'diener',variante:2,armV:[1.5,-1.1],itemV:'phiole',schweiss:1,mund:{art:'grimasse'}}); g.drawImage(k2, 300, 520, 300, 480);
+const k3=document.createElement('canvas'); k3.width=CW; k3.height=CH; figur(k3.getContext('2d'), {t:1,typ:'koenig',armV:[2.6,.6],itemV:'goldtrank',mund:{art:'smile',smile:1,auf:.5},glanz:1}); g.drawImage(k3, 600, 520, 300, 480);
+const k4=document.createElement('canvas'); k4.width=CW; k4.height=CH; figur(k4.getContext('2d'), {t:1,typ:'soldat',armV:[2.2,-.8],itemV:'fackel'}); g.drawImage(k4, 900, 520, 300, 480);
+window.ok=1;
+</script></body></html>

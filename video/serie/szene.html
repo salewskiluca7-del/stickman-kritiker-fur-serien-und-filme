@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}#gl,#ov{position:absolute;left:0;top:0;width:720px;height:1280px}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<canvas id="gl"></canvas><canvas id="ov" width="1080" height="1920"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import * as W from './meer.js';
+import * as P from './serie.js';
+import { figur, CW, CH, OL } from './figur.js';
+
+const PR = window.PR ?? 1.5;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(PR); renderer.setSize(720, 1280, false);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(50, 720 / 1280, .15, 600);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ss = x => { x = cl(x); return x * x * (3 - 2 * x); };
+const sm = x => { x = cl(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const blink = (t, o = 0) => { const p = (t + o) % 3.4; return p < .14 ? Math.sin(p / .14 * Math.PI) : 0; };
+
+// ---------- Licht
+const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04;
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 220 }); scene.add(sun, sun.target);
+const hemi = new THREE.HemisphereLight('#fff', '#888', 1); scene.add(hemi);
+const pm = new THREE.PMREMGenerator(renderer);
+const STIMMUNG = {};
+for (const [k, rot] of [['tag', -.9], ['abend', 3.14], ['nacht', 2.2]]) { const t = W.himmel(k); STIMMUNG[k] = { bg: t, env: pm.fromEquirectangular(t).texture, rot }; }
+const PRESET = {
+  wohn: { ft: 0.92, h: 'nacht', dir: V(.4, 1, .5), col: '#a8b8ff', i: .35, hs: '#ffd8b0', hg: '#3a2a20', hi: .55, fog: '#1a1418', fd: .01, exp: 1.1, env: .35 },
+  zimmer: { ft: 0.8, h: 'nacht', dir: V(.3, 1, .6), col: '#8aa0d0', i: .2, hs: '#b0c0d0', hg: '#2a2420', hi: .4, fog: '#10141a', fd: .02, exp: 1.15, env: .2 },
+  leere: { ft: 0.84, h: 'nacht', dir: V(.2, 1, .4), col: '#6a5a8a', i: .25, hs: '#3a2a48', hg: '#000000', hi: .3, fog: '#07050a', fd: .055, exp: 1.2, env: .15, bg: '#050307' },
+  reich: { ft: 0.95, h: 'abend', dir: V(.5, 1, .6), col: '#ffd8b0', i: .5, hs: '#ffe8d0', hg: '#5a4a40', hi: .8, fog: '#20182a', fd: .01, exp: 1.05, env: .5 },
+  schule: { ft: 0.97, h: 'tag', dir: V(-1, 1.2, .3), col: '#fff4e0', i: 2.2, hs: '#f4f0e8', hg: '#8a7a60', hi: .9, fog: '#e8e4d8', fd: .008, exp: 1.0, env: .6 },
+  gasse: { ft: 0.84, h: 'nacht', dir: V(.3, 1, .4), col: '#7a90c0', i: .25, hs: '#5a6a90', hg: '#100c10', hi: .3, fog: '#0c0e16', fd: .04, exp: 1.15, env: .3 },
+};
+scene.fog = new THREE.FogExp2('#cfe2ef', .003);
+let SDIR = V(0, 1, 0), FT = 1;
+function stimmung(k) {
+  const p = PRESET[k], s = STIMMUNG[p.h]; FT = p.ft ?? 1;
+  scene.background = s.bg; scene.environment = s.env; scene.backgroundRotation.set(0, s.rot, 0); scene.environmentRotation.set(0, s.rot, 0); scene.environmentIntensity = p.env;
+  sun.color.set(p.col); sun.intensity = p.i; hemi.color.set(p.hs); hemi.groundColor.set(p.hg); hemi.intensity = p.hi;
+  if (p.bg) scene.background = new THREE.Color(p.bg); scene.fog.color.set(p.fog); scene.fog.density = p.fd; renderer.toneMappingExposure = p.exp; SDIR = p.dir.clone().normalize();
+}
+
+// ---------- Welt
+const H = P.welt(scene);
+let T = 0;
+class Figur {
+  constructor(typ, H, extra = {}) {
+    this.typ = typ; this.H = H; this.extra = extra;
+    this.c = document.createElement('canvas'); this.c.width = CW; this.c.height = CH; this.g = this.c.getContext('2d');
+    this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
+    const w = H * CW / CH, geo = new THREE.PlaneGeometry(w, H); geo.translate(0, H / 2 - H * .024, 0);
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, alphaTest: .08, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    this.mesh.castShadow = true;
+    this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.tex, alphaTest: .5 });
+    scene.add(this.mesh);
+    const bc = document.createElement('canvas'); bc.width = bc.height = 64; const bx = bc.getContext('2d'); const gr = bx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); bx.fillStyle = gr; bx.fillRect(0, 0, 64, 64);
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(.9, .5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false })); this.blob.rotation.x = -Math.PI / 2; scene.add(this.blob);
+  }
+  set(...a) { this.pend = a; }
+  _set(p, dir, o, tint = 1) {
+    p = p.clone(); o = { ...o };
+    const s = .86 * this.H / 1024;
+    let blobX = 0;
+    if (o.sitzAuf) { const { y, boden } = o.sitzAuf; o.sitz = true; o.bein = (y - boden) / s - 3; p.y = y - .8393 * this.H + 778 * s; o.boden = boden; o.bob = (o.bob ?? Math.sin(T * 2.3 + this.H * 5) * 3) * .5; blobX = 175 * s; }
+    this.mesh.visible = true; this.blob.visible = !o.keinBlob;
+    this.mesh.position.copy(p);
+    const dx = cam.position.x - p.x, dz = cam.position.z - p.z; this.mesh.rotation.y = Math.atan2(dx, dz);
+    const right = new THREE.Vector3(); cam.getWorldDirection(right); right.cross(cam.up).normalize();
+    const flip = dir.dot(right) < 0;
+    const fr = right.clone().multiplyScalar(flip ? -blobX : blobX);
+    this.blob.position.set(p.x + fr.x, (o.boden ?? p.y) + .015, p.z + fr.z); this.blob.scale.set(o.sitz ? 1.1 : 1, 1, 1);
+    this.g.clearRect(0, 0, CW, CH);
+    figur(this.g, { typ: this.typ, flip, t: T, blink: blink(T, this.H * 7), bob: Math.sin(T * 2.3 + this.H * 5) * 4, ...this.extra, ...o });
+    this.tex.needsUpdate = true; this.mesh.material.color.setScalar(tint * FT);
+  }
+  hide() { this.mesh.visible = this.blob.visible = false; this.pend = null; }
+}
+
+// ---------- Post
+const rtMS = new THREE.WebGLRenderTarget(720 * PR, 1280 * PR, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, rtMS); composer.setPixelRatio(PR); composer.setSize(720, 1280);
+composer.addPass(new RenderPass(scene, cam));
+const bokeh = new BokehPass(scene, cam, { focus: 5, aperture: .003, maxblur: .007 }); composer.addPass(bokeh);
+const bloom = new UnrealBloomPass(new THREE.Vector2(720, 1280), .4, .5, .95); composer.addPass(bloom);
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRot: { value: 0 }, uFade: { value: 0 }, uVig: { value: .62 }, uSepia: { value: 0 }, uMono: { value: 0 }, uFlashFarbe: { value: new THREE.Color(1, 1, 1) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uFlash, uRot, uFade, uVig, uSepia, uMono; uniform vec3 uFlashFarbe; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uT*37.)*43758.5453); }
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 q = vUv-.5; float r = length(q*vec2(1.,.75));
+      float v = smoothstep(.85,.25,r); c.rgb *= mix(uVig, 1., v);
+      float l = dot(c.rgb, vec3(.299,.587,.114)); vec3 sep = vec3(l)*vec3(1.12,.92,.66) + vec3(.03,.01,0.);
+      c.rgb = mix(c.rgb, sep, uSepia); c.rgb *= mix(1., mix(.55, 1., v), uSepia);
+      c.rgb = mix(c.rgb, c.rgb*vec3(1.3,.35,.3), uRot*(.35 + .65*smoothstep(.2,.8,r)));
+      c.rgb += (h(vUv*vec2(1080.,1920.))-.5)*(.012 + uSepia*.05);
+      { float lm = dot(c.rgb, vec3(.299,.587,.114)); vec2 px = vUv*vec2(1080.,1920.); vec2 cel = mod(px, 9.) - 4.5; float dotR = (1. - lm) * 5.2; float ht = smoothstep(dotR + .8, dotR - .8, length(cel)); float ink = lm > .78 ? 1. : (lm < .12 ? 0. : 1. - ht * .9); c.rgb = mix(c.rgb, vec3(ink) * vec3(1., .99, .96), uMono); }
+      c.rgb = mix(c.rgb, uFlashFarbe, uFlash); c.rgb *= 1.-uFade; gl_FragColor = c; }`
+}); composer.addPass(grade);
+composer.addPass(new OutputPass());
+
+// ---------- Overlay
+const ov = document.getElementById('ov'), o2 = ov.getContext('2d');
+const WORTE = await (await fetch('woerter.json')).json();
+const Wt = i => WORTE[i][1], We = i => WORTE[i][2];
+const GOLD = new Set(['perfect', 'twelve', 'lives...', 'Death.', 'Yi-jae.', 'Death', 'herself.', 'punishment.', 'times.', 'rich.', 'school.', 'danger.', 'twist.', 'keep', 'it.', 'easy.', 'eight', 'weekend.', "Death's", 'Game,', 'Prime', 'Video.', 'choose?'])
+const UT_Y = 1290;
+const GRP = []; { let i = 0; while (i < WORTE.length) { const g = [i]; const Ln = s => s.replace(/[^\p{L}0-9]/gu, '').length;
+  if (i + 1 < WORTE.length && Ln(WORTE[i][0]) <= 4 && Ln(WORTE[i][0]) + Ln(WORTE[i + 1][0]) <= 11 && WORTE[i + 1][1] - WORTE[i][2] < .35 && !/[.,?!:…]$/.test(WORTE[i][0])) g.push(i + 1);
+  GRP.push(g); i += g.length; } }
+function untertitel(t) {
+  for (let k = GRP.length - 1; k >= 0; k--) {
+    const g = GRP[k], t0 = Wt(g[0]) - .04, ende = k + 1 < GRP.length ? Math.min(Wt(GRP[k + 1][0]) - .04, We(g[g.length - 1]) + .6) : We(g[g.length - 1]) + .6;
+    if (t < t0 || t > ende) continue;
+    const txt = g.map(i => WORTE[i][0].replace(/"/g, '').replace('1978.', '1978.')).join(' ');
+    const a = Math.min(1, (t - t0) / .09), s = .78 + .22 * (1 - Math.pow(1 - a, 3)) + Math.sin(Math.min(1, (t - t0) / .2) * Math.PI) * .06;
+    o2.save(); o2.translate(540, UT_Y); o2.scale(s, s);
+    o2.font = '900 96px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+    const wd = o2.measureText(txt).width; if (wd > 960) { const f = 960 / wd; o2.scale(f, f); }
+    o2.lineWidth = 22; o2.strokeStyle = '#000'; o2.shadowColor = 'rgba(0,0,0,.45)'; o2.shadowBlur = 18; o2.shadowOffsetY = 6; o2.strokeText(txt, 0, 0); o2.shadowColor = 'transparent';
+    const gold = g.some(i => GOLD.has(WORTE[i][0]));
+    o2.fillStyle = gold ? '#ffd23f' : '#fff'; o2.fillText(txt, 0, 0); o2.restore(); break;
+  }
+}
+function proj(v) { const p = v.clone().project(cam); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; }
+function backOut(d, T0 = .18) { const a = Math.min(1, d / T0); return 1 + 2.2 * Math.pow(a - 1, 3) + 1.4 * Math.pow(a - 1, 2); }
+function pop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.4; if (d < 0 || d > D) return;
+  const back = backOut(d), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y - d * (opt.steig ?? 30)); o2.rotate((opt.rot || 0) + (opt.wackel ? Math.sin(d * 30) * .05 : 0)); o2.scale(back * (opt.s || 1), back * (opt.s || 1));
+  o2.font = `900 ${opt.px || 150}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+  const wd = o2.measureText(txt).width; if (wd > 1000) { o2.scale(1000 / wd, 1000 / wd); }
+  o2.lineWidth = opt.lw || 26; o2.strokeStyle = opt.rand || OL; o2.strokeText(txt, 0, 0); o2.fillStyle = opt.farbe || '#ffd23f'; o2.fillText(txt, 0, 0);
+  o2.restore();
+}
+function stempelPop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.6; if (d < 0 || d > D) return;
+  const k = cl(d / .12), sc = lerp(2.2, 1, k * k) * (opt.s || 1), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade * (.4 + .6 * k); o2.translate(x, y); o2.rotate(opt.rot ?? -.22); o2.scale(sc, sc);
+  o2.font = `900 ${opt.px || 130}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle';
+  const w = o2.measureText(txt).width + 70, h = (opt.px || 130) * 1.25, col = opt.farbe || '#e02a2a';
+  if (w > 1000 / sc) { const f = 1000 / sc / w; o2.scale(f, f); }
+  o2.lineWidth = 16; o2.strokeStyle = OL; o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, 18); o2.stroke();
+  o2.lineWidth = 10; o2.strokeStyle = col; o2.stroke();
+  o2.lineWidth = 18; o2.lineJoin = 'round'; o2.strokeStyle = OL; o2.strokeText(txt, 0, 6); o2.fillStyle = col; o2.fillText(txt, 0, 6);
+  if (opt.durch) { const k2 = cl(opt.durch); o2.lineCap = 'round'; o2.lineWidth = 30; o2.strokeStyle = OL; o2.beginPath(); o2.moveTo(-w / 2 - 20, 30); o2.lineTo(-w / 2 - 20 + (w + 40) * k2, -30); o2.stroke(); o2.lineWidth = 18; o2.strokeStyle = '#ffd23f'; o2.stroke(); }
+  o2.restore();
+}
+function speedlines(t, st, y0 = 120, y1 = 1770) {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .5 * st; o2.strokeStyle = '#fff'; o2.lineCap = 'round';
+  for (let i = 0; i < 30; i++) { const r = Math.sin(i * 91.7) * .5 + .5, y = y0 + r * (y1 - y0), ph = (t * 3.2 + i * .137) % 1, x = 1250 - ph * 1600, l = 160 + (i % 5) * 80; o2.lineWidth = 3 + (i % 3) * 2; o2.beginPath(); o2.moveTo(x, y); o2.lineTo(x + l, y); o2.stroke(); }
+  o2.restore();
+}
+function zoomlinien(x, y, t, st, col = '#fff') {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .45 * st; o2.fillStyle = col;
+  for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2 + Math.sin(i * 7.1) * .05, r0 = 430 + ((t * 900 + i * 53) % 260), r1 = r0 + 220 + (i % 4) * 60, w = .012;
+    o2.beginPath(); o2.moveTo(x + Math.cos(a - w) * r0, y + Math.sin(a - w) * r0); o2.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); o2.lineTo(x + Math.cos(a + w) * r0, y + Math.sin(a + w) * r0); o2.fill(); }
+  o2.restore();
+}
+// Dosis-Messgerät
+function box2(txt, a, x = 540, y = 300, bg = '#2a2440', px = 96, farbe = '#ffd23f') {
+  if (a <= 0) return;
+  o2.save(); o2.globalAlpha = Math.min(1, a); o2.translate(x, y); const b = .85 + .15 * Math.min(1, a); o2.scale(b, b);
+  o2.font = `900 ${px}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round'; let w = o2.measureText(txt).width + 90; const h = px * 1.5;
+  if (w > 1020) { o2.scale(1020 / w, 1020 / w); }
+  o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, 36); o2.fillStyle = bg; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.lineWidth = 18; o2.strokeText(txt, 0, 6); o2.fillStyle = farbe; o2.fillText(txt, 0, 6); o2.restore();
+}
+function herz(x, y, s, t, t0, D, schlag) {
+  const d = t - t0; if (d < 0 || d > D) return; const b = backOut(d, .2), fade = Math.min(1, (D - d) / .25);
+  const p = schlag ? 1 + .12 * Math.max(0, Math.sin(t * 7.5)) ** 8 : 1;
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y); o2.scale(b * s * p, b * s * p);
+  o2.beginPath(); o2.moveTo(0, 70); o2.bezierCurveTo(-150, -20, -80, -130, 0, -60); o2.bezierCurveTo(80, -130, 150, -20, 0, 70); o2.fillStyle = schlag ? '#e0303a' : '#7a6a70'; o2.fill(); o2.lineWidth = 12; o2.strokeStyle = OL; o2.stroke();
+  if (!schlag) { o2.strokeStyle = OL; o2.lineWidth = 8; o2.beginPath(); o2.moveTo(-10, -50); o2.lineTo(10, -10); o2.lineTo(-12, 20); o2.lineTo(6, 55); o2.stroke(); }
+  o2.restore();
+}
+function heiligenschein(x, y, s, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(x, y); o2.scale(s, s); o2.shadowColor = '#ffe680'; o2.shadowBlur = 40; o2.lineWidth = 22; o2.strokeStyle = '#ffe680'; o2.beginPath(); o2.ellipse(0, 0, 130, 34, 0, 0, 7); o2.stroke(); o2.shadowBlur = 0; o2.lineWidth = 6; o2.strokeStyle = '#fff6c0'; o2.stroke(); o2.restore(); }
+function hoerner(x, y, s, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(x, y); o2.scale(s, s); o2.lineJoin = 'round';
+  for (const sx of [-1, 1]) { o2.beginPath(); o2.moveTo(sx * 60, 20); o2.quadraticCurveTo(sx * 150, -20, sx * 140, -150); o2.quadraticCurveTo(sx * 110, -40, sx * 20, 0); o2.closePath(); o2.fillStyle = '#c8262c'; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke(); } o2.restore(); }
+function mangaRahmen(t, t0) { // Panel-Rahmen + Kasten "MANGA"
+  const a = ss((t - t0) / .2); if (a <= 0) return;
+  o2.save(); o2.globalAlpha = a; o2.lineWidth = 22; o2.strokeStyle = '#111'; o2.strokeRect(40, 150, 1000, 1500);
+  o2.fillStyle = '#fbfaf6'; o2.fillRect(0, 0, 1080, 150); o2.fillRect(0, 1650, 1080, 270); o2.fillRect(0, 0, 40, 1920); o2.fillRect(1040, 0, 40, 1920);
+  o2.translate(90, 190); o2.rotate(-.04); o2.fillStyle = '#111'; o2.fillRect(0, 0, 330, 110); o2.fillStyle = '#fbfaf6'; o2.font = '900 80px Inter'; o2.textBaseline = 'middle'; o2.fillText('MANGA', 22, 58);
+  o2.restore();
+}
+function glitch(t, st) { if (st <= 0) return; o2.save(); for (let i = 0; i < 10; i++) { const y = (Math.sin(i * 91.7 + Math.floor(t * 20) * 3.1) * .5 + .5) * 1920, h = 8 + (i % 4) * 14; o2.globalAlpha = .35 * st; o2.fillStyle = i % 2 ? '#c88aff' : '#3ad8ff'; o2.fillRect(0, y, 1080, h); } o2.restore(); }
+// ---------- Hilfen
+function kamera(pos, ziel, fov = 50, ap = .003, fokus) { if (window.CAMFIX) { pos = window.CAMFIX[0]; ziel = window.CAMFIX[1]; fokus = 8; fov = 50; } cam.position.copy(pos); cam.lookAt(ziel); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); bokeh.uniforms.focus.value = fokus ?? pos.distanceTo(ziel); bokeh.uniforms.aperture.value = ap; }
+function bahn(pts, u) { return new THREE.CatmullRomCurve3(pts).getPoint(cl(u)); }
+const LATER = []; const D = f => LATER.push(f);
+function geh(a, b, t, t0, dur) { const u = cl((t - t0) / dur), k = ss(u); const p = a.clone().lerp(b, k); const v = u > 0 && u < 1 ? Math.min(1, Math.sin(u * Math.PI) * 2.2) : 0; return { p, walk: v, phase: (t - t0) * 7.5, fertig: u >= 1 }; }
+const Wp = (o, x, y, z) => V(o.x + x, o.y + y, o.z + z);
+const kopf = (f, p) => p.clone().add(V(0, f.H * .8, 0));
+function funkeln(x, y, t, a, col = '#ffe7a0') { if (a <= 0) return; o2.save(); o2.globalAlpha = a; for (let i = 0; i < 7; i++) { const ph = (t * 1.3 + i / 7) % 1, r = 60 + i * 30, w = i * 2.1 + t; const px = x + Math.cos(w) * r, py = y + Math.sin(w) * r * .7 - ph * 60, s = Math.sin(ph * Math.PI) * 22; o2.fillStyle = col; o2.beginPath(); for (let k = 0; k < 8; k++) { const rr = k % 2 ? s * .3 : s; o2.lineTo(px + Math.cos(k * Math.PI / 4) * rr, py + Math.sin(k * Math.PI / 4) * rr); } o2.fill(); } o2.restore(); }
+function geldregen(t, t0, a = 1) { if (t < t0) return; o2.save(); o2.globalAlpha = a; for (let i = 0; i < 18; i++) { const x = (i * 157.3) % 1080, y = ((t - t0) * (380 + (i % 4) * 90) + (i * 233) % 600) - 200; if (y > 1950) continue; o2.save(); o2.translate(x + Math.sin(t * 3 + i) * 40, y); o2.rotate(Math.sin(t * 4 + i) * .6); o2.beginPath(); o2.rect(-60, -30, 120, 60); o2.fillStyle = '#5ab04a'; o2.fill(); o2.lineWidth = 6; o2.strokeStyle = OL; o2.stroke(); o2.beginPath(); o2.arc(0, 0, 16, 0, 7); o2.fillStyle = '#3a8a3a'; o2.fill(); o2.fillStyle = '#e8f4d8'; o2.font = '900 24px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.fillText('$', 0, 1); o2.restore(); } o2.restore(); }
+function sanduhrIcon(x, y, s, t, a, col = '#ff3a3a') { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(x, y); o2.scale(s, s); o2.rotate(Math.sin(t * 6) * .06); o2.lineJoin = 'round';
+  o2.beginPath(); o2.moveTo(-70, -100); o2.lineTo(70, -100); o2.lineTo(8, 0); o2.lineTo(70, 100); o2.lineTo(-70, 100); o2.lineTo(-8, 0); o2.closePath(); o2.fillStyle = 'rgba(255,255,255,.85)'; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  const f = (t * .8) % 1; o2.fillStyle = col; o2.beginPath(); o2.moveTo(-56 * (1 - f), -86 + f * 76); o2.lineTo(56 * (1 - f), -86 + f * 76); o2.lineTo(0, -8); o2.closePath(); o2.fill();
+  o2.beginPath(); o2.moveTo(-56, 88); o2.lineTo(56, 88); o2.lineTo(56 * (1 - f * .8), 88 - 60 * f); o2.lineTo(-56 * (1 - f * .8), 88 - 60 * f); o2.closePath(); o2.fill(); o2.fillRect(-3, -6, 6, 92);
+  for (const yy of [-110, 110]) { o2.beginPath(); o2.roundRect(-88, yy - 12, 176, 24, 8); o2.fillStyle = '#3a2a22'; o2.fill(); o2.lineWidth = 10; o2.stroke(); }
+  o2.restore(); }
+function karte(txt, x, y, t, t0, rot, bg) { const d = t - t0; if (d < 0) return; const b = backOut(d, .22); o2.save(); o2.translate(x, y); o2.rotate(rot + Math.sin(t * 2 + x) * .03); o2.scale(b, b);
+  o2.beginPath(); o2.roundRect(-150, -90, 300, 180, 26); o2.fillStyle = bg; o2.fill(); o2.lineWidth = 12; o2.strokeStyle = OL; o2.stroke();
+  o2.font = '900 54px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round'; o2.lineWidth = 14; o2.strokeText(txt, 0, 4); o2.fillStyle = '#fff'; o2.fillText(txt, 0, 4); o2.restore(); }
+function glanz(x, y, r, a, col = 'rgba(255,255,255,') { if (a <= 0) return; o2.save(); const g = o2.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col + (.9 * a) + ')'); g.addColorStop(1, col + '0)'); o2.fillStyle = g; o2.fillRect(x - r, y - r, r * 2, r * 2); o2.restore(); }
+
+const zus = new Figur('zuschauer', 1.8, { haar: '#2a1a12' });
+const yij = new Figur('yijae', 1.8, { haar: '#14121a' });
+const tod = new Figur('tod', 1.98, { haar: '#0b0a0e' });
+const reich = new Figur('reich', 1.85, { haar: '#1a1410' });
+const schu = new Figur('schueler', 1.68, { haar: '#14121a' });
+const mit = [new Figur('schueler', 1.62, { haar: '#5a3a1a' }), new Figur('schueler', 1.6, { haar: '#1a1410' }), new Figur('schueler', 1.64, { haar: '#8a5a2a' }), new Figur('schueler', 1.6, { haar: '#2a1a12' })];
+const gef = new Figur('buero', 1.8, { haar: '#3a2418', variante: 1 });
+const fremd = new Figur('buero', 1.78, { haar: '#6a4a2a' });
+const ALLE = [zus, yij, tod, reich, schu, ...mit, gef, fremd];
+
+const S = {};
+[17, 34, 49, 56, 72, 84, 101, 105, 112, 118, 135, 142, 155, 167].forEach((w, i) => S['s' + (i + 2)] = Wt(w) - .2);
+S.END = We(WORTE.length - 1) + 1.3;
+window.S = S; window.CAM = cam;
+const WO = P.WOHN, ZI = P.ZIMMER, LE = P.LEERE, RE = P.REICH, SC = P.SCHULE, GA = P.GASSE;
+const SOFA = { y: H.SOFA.y, boden: 0 }, BETT = { y: H.BETT.y, boden: 0 }, STUHL = { y: H.STUHL.y, boden: 0 };
+const KOPF_Z = V(WO.x, 1.35, WO.z + 1.2);
+const zusSitz = Wp(WO, 0, 0, 1.2);
+const yPos = Wp(LE, 0, 0, .7), tPos = Wp(LE, 0, 0, -1.5);
+const an12 = (t, t0, dauer) => Array.from({ length: 12 }, (_, i) => ss((t - t0 - i * dauer / 12) / .12));
+
+window.renderAt = function (t) {
+  T = t; o2.clearRect(0, 0, 1080, 1920); LATER.length = 0;
+  let flash = 0, rotv = 0, fade = 0, vig = .55, mono = 0; grade.uniforms.uFlashFarbe.value.setRGB(1, 1, 1);
+  const w = { birne: 1, laptop: 1, uhrenAn: null, gold: -1, tor: 1, todLicht: 1, auto: -1 };
+  for (const f of ALLE) f.hide();
+  const std0 = { armV: [.3, -.2], armH: [.3, -.2] };
+  P.tvZeichnen('menue', t, 0);
+  H.tvLicht.intensity = 3; H.tvLicht.color.set('#8ab4ff');
+
+  if (t < S.s2) {
+    // HOOK: Zuschauer scrollt gelangweilt, dann Zoom in den Fernseher
+    stimmung('wohn');
+    const zoom = Wt(9) - .1;
+    if (t < zoom) {
+      const u = sm(t / zoom);
+      P.tvZeichnen('menue', t, (t * .35) % 1.2);
+      H.tvLicht.intensity = 3 + Math.sin(t * 9) * .6;
+      const klick = Math.max(0, Math.sin(t * 5.5)) ** 6;
+      zus.set(zusSitz, V(0, 0, -1), { sitzAuf: SOFA, armV: [1.25 + klick * .12, -.9], itemV: 'fb', armH: [.35, -.1], halb: .45, look: [0, -.1], mund: { smile: -.25 }, brauen: .3, lean: -.06 });
+      const pos = bahn([V(WO.x + 1.9, .95, WO.z - 2.2), V(WO.x + 1.2, 1.1, WO.z - 1.4), V(WO.x + .45, 1.2, WO.z - .75)], u);
+      const ziel = V(WO.x, lerp(1.05, 1.22, u), WO.z + 1.2);
+      kamera(pos, ziel, 46, .004, pos.distanceTo(ziel));
+      D(() => { pop('NOTHING TO WATCH?', 540, 330, t, .05, { px: 104, farbe: '#fff', dauer: zoom - .05, steig: 2 }); });
+    } else {
+      // über die Schulter in den TV
+      const u = cl((t - zoom) / (S.s2 - zoom)), k = u * u * (3 - 2 * u);
+      const uw = cl((t - Wt(13)) / (Wt(16) - Wt(13) + .2));
+      P.tvZeichnen(uw > 0 ? 'auswahl' : 'menue', t, uw > 0 ? uw : .45, 4);
+      H.tvLicht.intensity = 3 + uw * 2; H.tvLicht.color.set(uw > .3 ? '#ff4a5a' : '#8ab4ff');
+      zus.set(zusSitz, V(0, 0, -1), { sitzAuf: SOFA, armV: [1.3, -.9], itemV: 'fb', armH: [.35, -.1], silhouette: '#0c0b12' });
+      const pos = V(WO.x + lerp(.55, 0, k), lerp(1.55, 1.42, k), WO.z + lerp(3.1, -1.0, Math.pow(k, 1.2)));
+      kamera(pos, V(WO.x, 1.42, WO.z - 3.06), 50, .002, pos.distanceTo(V(WO.x, 1.42, WO.z - 3.06)));
+      flash = ss((t - (S.s2 - .18)) / .18) * .9;
+      D(() => { if (t > Wt(13) - .1) pop('PERFECT', 540, 330, t, Wt(13) - .1, { px: 150, farbe: '#ffd23f', dauer: S.s2 - Wt(13) + .1, steig: 2 }); });
+    }
+  } else if (t < S.s3) {
+    // Ein Mann, zwölf Leben, Strafe vom Tod
+    stimmung('leere');
+    const u = (t - S.s2) / (S.s3 - S.s2);
+    w.uhrenAn = an12(t, Wt(27) - .1, .7); w.tor = ss((t - Wt(33) + .3) / .4); w.todLicht = w.tor;
+    yij.set(yPos, V(0, 0, 1), { ...std0, look: [lerp(-.4, .4, ss((t - Wt(27)) / .6)), -.1], mund: { smile: -.2 }, brauen: .4, augen: t > Wt(28) ? 'gross' : 'normal' });
+    if (t > Wt(33) - .4) tod.set(tPos, V(0, 0, 1), { armV: [.25, -.15], armH: [.25, -.15], augen: 'boese', mund: { smile: -.3 }, look: [0, .2] }, ss((t - Wt(33) + .4) / .5));
+    const a = lerp(-.3, .2, sm(u)), r = lerp(3.6, 3.0, sm(u));
+    const pos = V(LE.x + Math.sin(a) * r, lerp(.9, 1.5, sm(u)), LE.z + .7 + Math.cos(a) * r);
+    kamera(pos, V(LE.x, lerp(1.05, 1.3, u), LE.z - .3), 50, .003, pos.distanceTo(yPos));
+    flash = (1 - ss((t - S.s2) / .3)) * .9;
+    D(() => { if (t > Wt(27) - .1) pop('12 LIVES', 540, 300, t, Wt(27) - .1, { px: 160, farbe: '#ffd23f', dauer: Wt(31) - Wt(27), steig: 2 });
+      if (t > Wt(31) - .1) pop('PUNISHMENT', 540, 300, t, Wt(31) - .1, { px: 130, farbe: '#ff3a4a', dauer: S.s3 - Wt(31) + .1, steig: 2, wackel: true }); });
+  } else if (t < S.s5) {
+    // Yi-jaes Zimmer: kein Job, kein Geld, keine Hoffnung -> eines Nachts gibt er auf
+    stimmung('zimmer');
+    const nacht = t > S.s4, yp = Wp(ZI, -.3, 0, -.47);
+    if (!nacht) {
+      const u = (t - S.s3) / (S.s4 - S.s3);
+      yij.set(yp, V(1, 0, .2), { sitzAuf: BETT, armV: [1.0, -1.6], armH: [.9, -1.5], look: [.5, .55], halb: .35, mund: { smile: -.55 }, brauen: .7, lean: .1, tilt: .06 });
+      const pos = bahn([V(ZI.x + 1.4, 1.35, ZI.z + 1.9), V(ZI.x + 1.1, 1.3, ZI.z + 1.6), V(ZI.x + .8, 1.25, ZI.z + 1.35)], sm(u));
+      kamera(pos, V(ZI.x - .2, 1.0, ZI.z - .6), 48, .004, pos.distanceTo(yp));
+      D(() => { box2('YI-JAE', ss((t - Wt(37) + .15) / .2) * (1 - ss((t - Wt(43) + .3) / .15)), 540, 300, '#2a2440', 100, '#ffd23f');
+        if (t > Wt(44) - .1) stempelPop('NO JOB', 320, 520, t, Wt(44) - .1, { px: 100, dauer: 9, rot: -.2 });
+        if (t > Wt(46) - .1) stempelPop('NO MONEY', 700, 700, t, Wt(46) - .1, { px: 100, dauer: 9, rot: .12 });
+        if (t > Wt(48) - .1) stempelPop('NO HOPE', 420, 900, t, Wt(48) - .1, { px: 110, dauer: 9, rot: -.08, farbe: '#9a9aa8' }); });
+    } else {
+      const u = (t - S.s4) / (S.s5 - S.s4), aus = Wt(55);
+      const fl = t < aus - .5 ? 1 : t < aus ? (Math.sin(t * 60) > .2 ? 1 : .15) : 0;
+      w.birne = fl; w.laptop = t < aus ? 1 : .35; vig = lerp(.55, .3, u);
+      yij.set(yp, V(1, 0, .2), { sitzAuf: BETT, armV: [1.0, -1.6], armH: [.9, -1.5], look: [.3, .7], augen: t > Wt(52) ? 'zu' : 'normal', halb: .5, mund: { smile: -.6 }, brauen: .8, lean: .14, tilt: .1 }, t < aus ? 1 : .55);
+      const pos = V(ZI.x + lerp(.7, .35, sm(u)), lerp(1.3, 1.2, u), ZI.z + lerp(1.4, .75, sm(u)));
+      kamera(pos, V(ZI.x - .25, 1.05, ZI.z - .5), 44, .005, pos.distanceTo(yp));
+    }
+  } else if (t < S.s6) {
+    // Er trifft den Tod – sie ist wütend
+    stimmung('leere');
+    const u = (t - S.s5) / (S.s6 - S.s5), wuet = Wt(61) - .1, weg = Wt(66) - .1;
+    rotv = ss((t - wuet) / .3) * .35;
+    w.uhrenAn = Array(12).fill(.25);
+    const tAn = ss((t - S.s5) / .6);
+    tod.set(tPos, V(0, 0, 1), t < weg ? { armV: [.25, -.15], armH: [.25, -.15], augen: t > wuet ? 'boese' : 'normal', halb: .3, mund: { smile: t > wuet ? -.6 : -.1 }, brauen: t > wuet ? -.6 : 0, look: [0, .1] } : { armV: [1.55, -.05], handV: 'finger', armH: [.25, -.15], augen: 'boese', mund: { art: 'schrei', auf: .4 }, brauen: -.8, lean: .06 }, tAn);
+    yij.set(yPos, V(0, 0, -1), { ...std0, augen: 'gross', mund: { art: 'o', auf: .3 }, schweiss: t > wuet ? 1 : 0, look: [0, -.4], lean: t > weg ? -.08 : 0 });
+    if (t < wuet) { const pos = V(LE.x + lerp(1.0, .8, sm(u * 2)), lerp(.75, .85, u), LE.z + lerp(1.2, .9, sm(u * 2))); const z = V(LE.x, 1.3, tPos.z); kamera(pos, z, 42, .005, pos.distanceTo(z)); }
+    else { const k = sm((t - wuet) / (S.s6 - wuet)); const pos = V(LE.x + lerp(3.4, 3.1, k), 1.5, LE.z + lerp(4.8, 4.4, k)); const z = V(LE.x, 1.1, LE.z - .3); kamera(pos, z, 40, .003, pos.distanceTo(z)); }
+    D(() => { if (t > wuet) pop('NOT HAPPY', 540, 300, t, wuet, { px: 140, farbe: '#ff3a4a', dauer: weg - wuet, steig: 2, wackel: true });
+      if (t > weg) { const [hx, hy] = proj(V(LE.x, 1.4, LE.z - .4)); herz(hx, hy - 360, 1.2, t, weg, 4, false); } });
+  } else if (t < S.s7) {
+    // Strafe: zwölfmal sterben
+    stimmung('leere');
+    const u = (t - S.s6) / (S.s7 - S.s6);
+    w.uhrenAn = an12(t, Wt(82) - .1, .7); rotv = .15 + ss((t - Wt(82)) / .3) * .25;
+    tod.set(tPos, V(0, 0, 1), { armV: t > Wt(77) - .2 ? [2.7, -.3] : [.25, -.15], handV: 'fuenf', armH: [.25, -.15], augen: 'boese', mund: { art: 'grinsen' }, brauen: -.5 });
+    yij.set(yPos, V(0, 0, -1), { armV: [1.6, -2.4], armH: [1.5, -2.3], handV: 'fuenf', handH: 'fuenf', augen: 'gross', mund: { art: 'schrei', auf: .5 }, schweiss: 1, look: [0, -.4] });
+    const a = lerp(.9, .3, sm(u)), r = lerp(6.8, 6.0, u);
+    const pos = V(LE.x + Math.sin(a) * r, lerp(5.6, 4.6, sm(u)), LE.z + Math.cos(a) * r); kamera(pos, V(LE.x, .7, LE.z - .4), 50, .002, r);
+    if (t > Wt(82) - .1 && t < Wt(82) + .05) flash = .4;
+    D(() => { if (t > Wt(77) - .1) box2('PUNISHMENT', ss((t - Wt(77) + .1) / .2) * (1 - ss((t - Wt(81) + .3) / .15)), 540, 300, '#3a0a14', 100, '#ff4a5a');
+      if (t > Wt(82) - .1) pop('DIE 12 TIMES', 540, 300, t, Wt(82) - .1, { px: 130, farbe: '#ff3a4a', dauer: S.s7 - Wt(82) + .1, steig: 1, wackel: true }); });
+  } else if (t < S.s8) {
+    // Jedes Mal ein neuer Körper – jemand, der gleich stirbt
+    stimmung('leere');
+    const u = (t - S.s7) / (S.s8 - S.s7), tausch = Wt(91) - .05, sterb = Wt(95) - .1;
+    w.uhrenAn = Array(12).fill(.5); w.todLicht = .4; w.tor = .5;
+    const glow = ss((t - S.s7 - .3) / 1.0);
+    if (t < tausch) yij.set(yPos, V(0, 0, 1), { ...std0, augen: 'zu', mund: { smile: 0 }, look: [0, -.3] }, 1 + glow * .4);
+    else fremd.set(yPos, V(0, 0, 1), t < sterb ? { armV: [2.0, -1.9], armH: [1.9, -1.8], handV: 'fuenf', handH: 'fuenf', augen: 'gross', look: [.2, .7], mund: { art: 'o', auf: .2 } } : { armV: [2.0, -1.9], armH: [1.9, -1.8], handV: 'fuenf', handH: 'fuenf', augen: 'gross', look: [0, -.2], mund: { art: 'schrei', auf: .6 }, schweiss: 1 });
+    rotv = ss((t - sterb) / .3) * .45;
+    const pos = V(LE.x + .2, lerp(1.5, 1.4, u), LE.z + lerp(3.8, 2.6, sm(u))); kamera(pos, V(LE.x, 1.2, yPos.z), 46, .004, pos.distanceTo(yPos));
+    flash = puls(t, tausch - .08, .12) * 1.0;
+    D(() => { const [hx, hy] = proj(V(LE.x, 1.0, yPos.z)); glanz(hx, hy, 420, glow * (t < tausch ? .4 : 0), 'rgba(200,230,255,');
+      if (t > tausch && t < sterb) pop('NEW BODY', 540, 300, t, tausch, { px: 140, farbe: '#7ad0ff', dauer: sterb - tausch, steig: 2 });
+      if (t > sterb) { pop('ABOUT TO DIE', 540, 300, t, sterb, { px: 130, farbe: '#ff3a4a', dauer: S.s8 - sterb + .1, steig: 1, wackel: true }); sanduhrIcon(840, 560, .8, t, ss((t - sterb) / .2)); } });
+  } else if (t < S.s9) {
+    // Leben 1: reich
+    stimmung('reich');
+    const u = (t - S.s8) / (S.s9 - S.s8), rp = Wp(RE, .4, 0, -.6);
+    reich.set(rp, V(-.3, 0, 1), { armV: [1.9, -2.1], itemV: 'weinglas', armH: [.4, -.3], mund: { art: 'grinsen' }, augen: 'normal', halb: .2, look: [.3, 0], brauen: -.2, lean: -.04 });
+    const pos = V(RE.x + lerp(1.8, 1.3, sm(u)), lerp(1.0, 1.25, u), RE.z + lerp(2.4, 1.9, sm(u))); kamera(pos, V(RE.x + .3, 1.3, RE.z - .6), 46, .004, pos.distanceTo(rp));
+    flash = (1 - ss((t - S.s8) / .2)) * .8;
+    D(() => { geldregen(t, S.s8); pop('RICH', 540, 300, t, S.s8 + .05, { px: 170, farbe: '#ffd23f', dauer: S.s9 - S.s8, steig: 1 }); const [hx, hy] = proj(V(rp.x, 1.9, rp.z)); funkeln(hx, hy, t, .8); });
+  } else if (t < S.s10) {
+    // Leben 2: Schüler
+    stimmung('schule');
+    const u = (t - S.s9) / (S.s10 - S.s9), sp = Wp(SC, .65, 0, -.35);
+    schu.set(sp, V(0, 0, 1), { armV: [.5, -.6], armH: [1.6, -2.6], handH: 'finger', augen: 'gross', look: [lerp(-.6, .6, ss((t - S.s9 - .3) / .8)), 0], mund: { art: 'o', auf: .2 }, schweiss: 1, brauen: .6 });
+    const idx = [1, 2, 3, 4];
+    idx.forEach((k, i) => { const p = H.plaetze[k].clone().add(SC); mit[i].set(p, V(sp.x - p.x, 0, 0), { sitzAuf: STUHL, armV: [1.2, -1.6], armH: [1.1, -1.5], look: [sp.x > p.x ? .6 : -.6, -.2], mund: { smile: .3 + (i % 2) * .2 }, halb: .1 }); });
+    const pos = V(SC.x + lerp(1.4, 1.1, u), lerp(1.4, 1.3, u), SC.z + lerp(3.0, 2.4, sm(u))); kamera(pos, V(SC.x + .5, 1.1, SC.z - .6), 50, .003, pos.distanceTo(sp));
+    flash = (1 - ss((t - S.s9) / .2)) * .8;
+    D(() => { pop('SCHOOL KID', 540, 300, t, S.s9 + .05, { px: 140, farbe: '#7ad0ff', dauer: S.s10 - S.s9, steig: 1 }); });
+  } else if (t < S.s11) {
+    // Leben 3: Gefahr
+    stimmung('gasse');
+    const u = (t - S.s10) / (S.s11 - S.s10), gp = Wp(GA, .1, 0, 0);
+    w.auto = sm(u * 1.05);
+    const dreh = t > S.s10 + .55;
+    gef.set(gp, dreh ? V(0, 0, -1) : V(-1, 0, .2), dreh ? { armV: [2.2, -1.2], armH: [2.1, -1.1], handV: 'fuenf', handH: 'fuenf', augen: 'gross', mund: { art: 'schrei', auf: .7 }, schweiss: 1, look: [0, -.2], lean: .1 } : { walk: .7, phase: t * 7, armV: [.3 + Math.sin(t * 7) * .3, -.2], armH: [.3 - Math.sin(t * 7) * .3, -.2], look: [-.2, 0], mund: { smile: .1 } });
+    const pos = V(GA.x - lerp(.9, .6, u), lerp(1.0, 1.15, u), GA.z + lerp(3.6, 2.8, sm(u))); kamera(pos, V(GA.x, 1.1, GA.z - 1), 50, .003, pos.distanceTo(gp));
+    rotv = ss((u - .4) / .5) * .5; flash = Math.max((1 - ss((t - S.s10) / .2)) * .8, ss((t - (S.s11 - .3)) / .3));
+    D(() => { const [ax, ay] = proj(H.auto.position.clone().add(GA).add(V(0, .7, 0))); glanz(ax, ay, 180 + w.auto * 380, w.auto * .55, 'rgba(255,248,230,');
+      if (t > S.s10 + .5) pop('DANGER!', 540, 300, t, S.s10 + .5, { px: 160, farbe: '#ff3a4a', dauer: S.s11 - S.s10, steig: 0, wackel: true }); });
+  } else if (t < S.s12) {
+    // Twist: überlebt er ein Leben, darf er es behalten
+    stimmung('leere');
+    const u = (t - S.s11) / (S.s12 - S.s11), gold = Wt(126) - .1;
+    w.uhrenAn = Array(12).fill(1); w.gold = t > gold ? 6 : -1; w.todLicht = .3; w.tor = .4;
+    yij.set(yPos, V(0, 0, 1), t < Wt(131) ? { ...std0, look: [.5, .2], mund: { smile: 0 }, brauen: .3 } : { armV: [2.2, -2.4], armH: [.3, -.2], handV: 'faust', augen: 'gross', mund: { smile: .8, auf: .3 }, brauen: -.2, look: [0, -.1] });
+    const pos = V(LE.x + lerp(-1.4, -.7, sm(u)), lerp(2.0, 1.7, u), LE.z + lerp(5.6, 4.4, sm(u))); kamera(pos, V(LE.x, 1.1, LE.z + .2), 50, .003, pos.distanceTo(yPos));
+    if (t > gold && t < gold + .1) flash = .35;
+    D(() => { if (t > Wt(122) - .1) stempelPop('TWIST', 540, 300, t, Wt(122) - .1, { px: 140, farbe: '#ffd23f', dauer: Wt(126) - Wt(122) + .1 });
+      if (t > gold) { const [ux, uy] = proj(H.uhren[6].position.clone().add(LE).add(V(0, 1.4, 0))); funkeln(ux, uy, t, .9); }
+      if (t > Wt(131) - .1) { box2('SURVIVE = KEEP IT', ss((t - Wt(131) + .1) / .2), 540, 300, '#1a3a24', 92, '#ffd23f'); const [hx, hy] = proj(V(LE.x, 1.25, yPos.z)); herz(hx, hy, .8, t, Wt(131), 9, true); } });
+  } else if (t < S.s13) {
+    // Der Tod macht es ihm nicht leicht
+    stimmung('leere');
+    const u = (t - S.s12) / (S.s13 - S.s12);
+    w.uhrenAn = Array(12).fill(.6); rotv = .3;
+    tod.set(tPos, V(0, 0, 1), { armV: [.25, -.15], armH: [.25, -.15], augen: 'boese', mund: { art: 'grinsen' }, brauen: -.6, look: [0, .1], tilt: -.05 });
+    const z = V(LE.x, 1.38, tPos.z); const pos = z.clone().add(V(lerp(.4, .15, sm(u)), lerp(-.15, -.05, u), lerp(2.6, 2.0, sm(u)))); kamera(pos, z, 40, .006, pos.distanceTo(z));
+    D(() => { if (t > Wt(140) - .1) pop('NOT EASY', 540, 300, t, Wt(140) - .1, { px: 150, farbe: '#ff3a4a', dauer: S.s13 - Wt(140) + .1, steig: 1, wackel: true }); });
+  } else if (t < S.s14) {
+    // Nur 8 Folgen – an einem Wochenende durch
+    stimmung('wohn');
+    const u = (t - S.s13) / (S.s14 - S.s13), schnitt = Wt(147) - .1;
+    P.tvZeichnen('folge', t, u);
+    H.tvLicht.color.set('#ff6a7a'); H.tvLicht.intensity = 3.5 + Math.sin(t * 7) * .8;
+    if (t < schnitt) {
+      const k = sm((t - S.s13) / (schnitt - S.s13));
+      zus.set(zusSitz, V(0, 0, -1), { sitzAuf: SOFA, armV: [1.6, -1.8], itemV: 'popcorn', armH: [.35, -.1], silhouette: '#0c0b12' });
+      const pos = V(WO.x + lerp(0, .7, k), lerp(1.42, 1.7, k), WO.z + lerp(-2.45, 3.4, Math.pow(k, .8)));
+      kamera(pos, V(WO.x, 1.3, WO.z - 3.06), 50, .002, pos.distanceTo(V(WO.x, 1.4, WO.z - 3)));
+      flash = (1 - ss((t - S.s13) / .25)) * .8;
+    } else {
+      const k = sm((t - schnitt) / (S.s14 - schnitt));
+      const mampf = Math.max(0, Math.sin(t * 6)) ** 3;
+      zus.set(zusSitz, V(0, 0, -1), { sitzAuf: SOFA, armH: [1.5, -1.7], itemH: 'popcorn', armV: [2.15 + mampf * .15, -4.2], handV: 'faust', augen: 'gross', look: [0, -.2], mund: { art: 'o', auf: .2 + mampf * .3 }, brauen: .2 });
+      const pos = V(WO.x + lerp(.9, .6, k), lerp(1.1, 1.2, k), WO.z + lerp(-.6, -.2, k)); kamera(pos, KOPF_Z.clone().add(V(0, -.15, 0)), 46, .004, pos.distanceTo(KOPF_Z));
+    }
+    D(() => { if (t > Wt(145) - .1) box2('8 EPISODES', ss((t - Wt(145) + .1) / .2), 540, 300, '#2a2440', 110, '#ffd23f');
+      if (t > Wt(153) - .1) box2('1 WEEKEND', ss((t - Wt(153) + .1) / .2), 540, 470, '#b3182a', 100, '#fff'); });
+  } else if (t < S.s15) {
+    // Titel: Death's Game auf Prime Video
+    stimmung('wohn');
+    const u = (t - S.s14) / (S.s15 - S.s14);
+    P.tvZeichnen('titel', t); H.tvLicht.color.set('#ff4a5a'); H.tvLicht.intensity = 4;
+    const z = V(WO.x, 1.42, WO.z - 3.06); const pos = V(WO.x + lerp(.8, .3, sm(u)), lerp(1.3, 1.4, u), WO.z + lerp(1.0, .1, sm(u))); kamera(pos, z.clone().add(V(0, -.55, 0)), 50, .002, pos.distanceTo(z));
+    D(() => { if (t > Wt(165) - .1) pop('PRIME VIDEO', 540, 1530, t, Wt(165) - .1, { px: 120, farbe: '#5ac8ff', dauer: S.s15 - Wt(165) + .1, steig: 0 }); });
+  } else {
+    // CTA: Welches Leben würdest du wählen?
+    stimmung('wohn');
+    const u = (t - S.s15) / (S.END - S.s15);
+    P.tvZeichnen('titel', t); H.tvLicht.color.set('#ff4a5a'); H.tvLicht.intensity = 3.5;
+    zus.set(zusSitz, V(0, 0, -1), { sitzAuf: SOFA, armV: [2.35, -3.3], handV: 'faust', armH: [1.2, -1.4], look: [.5, -.4], mund: { smile: .2 }, brauen: .4, tilt: .06 });
+    const pos = V(WO.x + lerp(.7, .45, sm(u)), lerp(1.15, 1.22, u), WO.z + lerp(-.6, -.3, sm(u))); kamera(pos, KOPF_Z.clone().add(V(0, -.2, 0)), 48, .004, pos.distanceTo(KOPF_Z));
+    D(() => { box2('WHICH LIFE?', ss((t - S.s15) / .2), 540, 300, '#2a2440', 110, '#ffd23f');
+      karte('RICH', 250, 560, t, Wt(173) - .1, -.12, '#c9a23a'); karte('SCHOOL', 830, 560, t, Wt(174), .1, '#3a6ab0'); karte('DANGER', 540, 760, t, Wt(175), -.04, '#c4142a'); });
+    fade = ss((t - (S.END - .45)) / .4);
+  }
+
+  P.animWelt(t, w);
+  for (const f of ALLE) if (f.pend) { f._set(...f.pend); f.pend = null; }
+  const fokus = cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(5));
+  { const z = SDIR.clone().negate(), x = new THREE.Vector3(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x);
+    const tx = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+    const a = Math.round(fokus.dot(x) / tx) * tx, b = Math.round(fokus.dot(y) / tx) * tx, c = fokus.dot(z);
+    fokus.copy(x.multiplyScalar(a)).add(y.multiplyScalar(b)).add(z.multiplyScalar(c)); }
+  sun.target.position.copy(fokus); sun.position.copy(fokus).addScaledVector(SDIR, 60); sun.target.updateMatrixWorld();
+  grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = Math.min(1, flash); grade.uniforms.uRot.value = rotv; grade.uniforms.uFade.value = fade; grade.uniforms.uVig.value = vig; grade.uniforms.uSepia.value = 0; grade.uniforms.uMono.value = mono;
+  composer.render();
+  for (const f of LATER) f();
+  untertitel(t);
+};
+
+function puls(t, t0, d = .35) { return ss((t - t0) / .08) * (1 - ss((t - t0 - d) / .15)); }
+await document.fonts.load('900 100px Inter');
+window.renderAt(0);
+window.ready = true;
+</script></body></html>

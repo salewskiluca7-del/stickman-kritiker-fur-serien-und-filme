@@ -1,0 +1,3 @@
+const http=require('http'),fs=require('fs'),path=require('path');const {chromium}=require('playwright');
+const srv=http.createServer((q,r)=>{const f=path.join(__dirname,q.url.split('?')[0]);if(!fs.existsSync(f)){r.writeHead(404);return r.end();}r.writeHead(200,{'content-type':f.endsWith('.js')?'text/javascript':'text/html'});fs.createReadStream(f).pipe(r);}).listen(8899);
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1600,height:900}});p.on('pageerror',e=>console.log('ERR',e.message));await p.goto('http://localhost:8899/ftest.html');await p.waitForFunction('window.ok',null,{timeout:20000});await p.screenshot({path:'/tmp/claude-0/s/564450714656/scratchpad/ft.png'});await b.close();srv.close();})();

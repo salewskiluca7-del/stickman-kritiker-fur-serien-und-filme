@@ -1,0 +1,4 @@
+const { chromium } = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path');
+const srv = http.createServer((q, r) => { const f = path.join(__dirname, decodeURIComponent(q.url.split('?')[0])); try { const d = fs.readFileSync(f); r.writeHead(200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(d); } catch (e) { r.writeHead(404); r.end(); } }).listen(8899, async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 2560, height: 1100 } }); p.on('console', m => console.log(m.text())); p.on('pageerror', e => console.log('ERR', e.message));
+  await p.goto('http://localhost:8899/ftest.html'); await p.waitForFunction(() => window.ok, null, { timeout: 20000 }); await p.screenshot({ path: process.argv[2] }); await b.close(); srv.close(); });

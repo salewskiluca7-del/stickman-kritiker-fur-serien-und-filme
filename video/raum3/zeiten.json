@@ -1,0 +1,879 @@
+[
+ {
+  "nr": 1,
+  "text": "Hinter dir knarrt der Boden.",
+  "stil": "normal",
+  "start": 0.0,
+  "ende": 2.0,
+  "woerter": [
+   {
+    "w": "Hinter",
+    "s": 0.0,
+    "e": 0.58
+   },
+   {
+    "w": "dir",
+    "s": 0.58,
+    "e": 0.86
+   },
+   {
+    "w": "knarrt",
+    "s": 0.86,
+    "e": 1.4
+   },
+   {
+    "w": "der",
+    "s": 1.4,
+    "e": 1.64
+   },
+   {
+    "w": "Boden,",
+    "s": 1.64,
+    "e": 2.0
+   }
+  ]
+ },
+ {
+  "nr": 2,
+  "text": "Ein Mann steht in der Tür.",
+  "stil": "normal",
+  "start": 2.4,
+  "ende": 3.74,
+  "woerter": [
+   {
+    "w": "ein",
+    "s": 2.4,
+    "e": 2.46
+   },
+   {
+    "w": "Mann",
+    "s": 2.46,
+    "e": 2.7
+   },
+   {
+    "w": "steht",
+    "s": 2.7,
+    "e": 2.94
+   },
+   {
+    "w": "in",
+    "s": 2.94,
+    "e": 3.14
+   },
+   {
+    "w": "der",
+    "s": 3.14,
+    "e": 3.32
+   },
+   {
+    "w": "Tür,",
+    "s": 3.32,
+    "e": 3.74
+   }
+  ]
+ },
+ {
+  "nr": 3,
+  "text": "Dein Gesicht. Deine Augen.",
+  "stil": "normal",
+  "start": 4.2,
+  "ende": 5.86,
+  "woerter": [
+   {
+    "w": "dein",
+    "s": 4.2,
+    "e": 4.3
+   },
+   {
+    "w": "Gesicht,",
+    "s": 4.3,
+    "e": 4.84
+   },
+   {
+    "w": "deine",
+    "s": 5.28,
+    "e": 5.44
+   },
+   {
+    "w": "Augen,",
+    "s": 5.44,
+    "e": 5.86
+   }
+  ]
+ },
+ {
+  "nr": 4,
+  "text": "Er sieht dich lange an.",
+  "stil": "normal",
+  "start": 6.3,
+  "ende": 7.8,
+  "woerter": [
+   {
+    "w": "er",
+    "s": 6.3,
+    "e": 6.52
+   },
+   {
+    "w": "sieht",
+    "s": 6.52,
+    "e": 6.7
+   },
+   {
+    "w": "dich",
+    "s": 6.7,
+    "e": 7.0
+   },
+   {
+    "w": "lange",
+    "s": 7.0,
+    "e": 7.28
+   },
+   {
+    "w": "an.",
+    "s": 7.28,
+    "e": 7.8
+   }
+  ]
+ },
+ {
+  "nr": 5,
+  "text": "Dann sagt er leise: „Hallo, Bruder.“",
+  "stil": "normal",
+  "start": 7.96,
+  "ende": 10.66,
+  "woerter": [
+   {
+    "w": "Dann",
+    "s": 7.96,
+    "e": 8.2
+   },
+   {
+    "w": "sagt",
+    "s": 8.2,
+    "e": 8.42
+   },
+   {
+    "w": "er",
+    "s": 8.42,
+    "e": 8.62
+   },
+   {
+    "w": "leise,",
+    "s": 8.62,
+    "e": 9.46
+   },
+   {
+    "w": "hallo",
+    "s": 9.72,
+    "e": 10.02
+   },
+   {
+    "w": "Bruder,",
+    "s": 10.02,
+    "e": 10.66
+   }
+  ]
+ },
+ {
+  "nr": 6,
+  "text": "Die Stimme am Telefon. Es war seine.",
+  "stil": "normal",
+  "start": 10.98,
+  "ende": 13.42,
+  "woerter": [
+   {
+    "w": "die",
+    "s": 10.98,
+    "e": 11.22
+   },
+   {
+    "w": "Stimme",
+    "s": 11.22,
+    "e": 11.42
+   },
+   {
+    "w": "am",
+    "s": 11.42,
+    "e": 11.66
+   },
+   {
+    "w": "Telefon,",
+    "s": 11.66,
+    "e": 12.24
+   },
+   {
+    "w": "es",
+    "s": 12.6,
+    "e": 12.82
+   },
+   {
+    "w": "war",
+    "s": 12.82,
+    "e": 13.04
+   },
+   {
+    "w": "seine,",
+    "s": 13.04,
+    "e": 13.42
+   }
+  ]
+ },
+ {
+  "nr": 7,
+  "text": "Ihr seid Zwillinge.",
+  "stil": "normal",
+  "start": 13.86,
+  "ende": 14.98,
+  "woerter": [
+   {
+    "w": "ihr",
+    "s": 13.86,
+    "e": 14.0
+   },
+   {
+    "w": "seid",
+    "s": 14.0,
+    "e": 14.22
+   },
+   {
+    "w": "Zwillinge,",
+    "s": 14.22,
+    "e": 14.98
+   }
+  ]
+ },
+ {
+  "nr": 8,
+  "text": "Euer Vater wollte nur einen Erben. Einen perfekten Sohn.",
+  "stil": "normal",
+  "start": 15.16,
+  "ende": 19.26,
+  "woerter": [
+   {
+    "w": "euer",
+    "s": 15.16,
+    "e": 15.36
+   },
+   {
+    "w": "Vater",
+    "s": 15.36,
+    "e": 15.7
+   },
+   {
+    "w": "wollte",
+    "s": 15.7,
+    "e": 16.02
+   },
+   {
+    "w": "nur",
+    "s": 16.02,
+    "e": 16.38
+   },
+   {
+    "w": "einen",
+    "s": 16.38,
+    "e": 16.72
+   },
+   {
+    "w": "erben,",
+    "s": 16.72,
+    "e": 17.24
+   },
+   {
+    "w": "einen",
+    "s": 17.78,
+    "e": 17.98
+   },
+   {
+    "w": "perfekten",
+    "s": 17.98,
+    "e": 18.74
+   },
+   {
+    "w": "Sohn,",
+    "s": 18.74,
+    "e": 19.26
+   }
+  ]
+ },
+ {
+  "nr": 9,
+  "text": "Du warst als Baby krank.",
+  "stil": "normal",
+  "start": 19.42,
+  "ende": 21.14,
+  "woerter": [
+   {
+    "w": "du",
+    "s": 19.42,
+    "e": 19.58
+   },
+   {
+    "w": "warst",
+    "s": 19.58,
+    "e": 19.9
+   },
+   {
+    "w": "als",
+    "s": 19.9,
+    "e": 20.2
+   },
+   {
+    "w": "Baby",
+    "s": 20.2,
+    "e": 20.46
+   },
+   {
+    "w": "krank,",
+    "s": 20.46,
+    "e": 21.14
+   }
+  ]
+ },
+ {
+  "nr": 10,
+  "text": "Also erzählte er allen, du wärst gestorben …",
+  "stil": "normal",
+  "start": 21.34,
+  "ende": 23.96,
+  "woerter": [
+   {
+    "w": "also",
+    "s": 21.34,
+    "e": 21.66
+   },
+   {
+    "w": "erzählte",
+    "s": 21.66,
+    "e": 22.16
+   },
+   {
+    "w": "er",
+    "s": 22.16,
+    "e": 22.34
+   },
+   {
+    "w": "allen",
+    "s": 22.34,
+    "e": 22.58
+   },
+   {
+    "w": "du",
+    "s": 22.58,
+    "e": 22.78
+   },
+   {
+    "w": "wärst",
+    "s": 22.78,
+    "e": 23.18
+   },
+   {
+    "w": "gestorben",
+    "s": 23.18,
+    "e": 23.98
+   }
+  ]
+ },
+ {
+  "nr": 11,
+  "text": "und brachte dich in den Raum.",
+  "stil": "normal",
+  "start": 23.98,
+  "ende": 25.62,
+  "woerter": [
+   {
+    "w": "und",
+    "s": 23.98,
+    "e": 24.36
+   },
+   {
+    "w": "brachte",
+    "s": 24.36,
+    "e": 24.7
+   },
+   {
+    "w": "dich",
+    "s": 24.7,
+    "e": 24.94
+   },
+   {
+    "w": "in",
+    "s": 24.94,
+    "e": 25.12
+   },
+   {
+    "w": "den",
+    "s": 25.12,
+    "e": 25.3
+   },
+   {
+    "w": "Raum.",
+    "s": 25.3,
+    "e": 25.64
+   }
+  ]
+ },
+ {
+  "nr": 12,
+  "text": "Fünfundzwanzig Jahre lang wusste dein Bruder nichts.",
+  "stil": "normal",
+  "start": 25.64,
+  "ende": 28.66,
+  "woerter": [
+   {
+    "w": "25",
+    "s": 25.64,
+    "e": 26.66
+   },
+   {
+    "w": "Jahre",
+    "s": 26.66,
+    "e": 27.12
+   },
+   {
+    "w": "lang",
+    "s": 27.12,
+    "e": 27.28
+   },
+   {
+    "w": "wusste",
+    "s": 27.28,
+    "e": 27.58
+   },
+   {
+    "w": "dein",
+    "s": 27.58,
+    "e": 27.74
+   },
+   {
+    "w": "Bruder",
+    "s": 27.74,
+    "e": 28.06
+   },
+   {
+    "w": "nichts,",
+    "s": 28.06,
+    "e": 28.66
+   }
+  ]
+ },
+ {
+  "nr": 13,
+  "text": "Bis euer Vater letzte Woche starb.",
+  "stil": "normal",
+  "start": 28.98,
+  "ende": 31.26,
+  "woerter": [
+   {
+    "w": "bis",
+    "s": 28.98,
+    "e": 29.22
+   },
+   {
+    "w": "euer",
+    "s": 29.22,
+    "e": 29.46
+   },
+   {
+    "w": "Vater",
+    "s": 29.46,
+    "e": 29.86
+   },
+   {
+    "w": "letzte",
+    "s": 29.86,
+    "e": 30.24
+   },
+   {
+    "w": "Woche",
+    "s": 30.24,
+    "e": 30.56
+   },
+   {
+    "w": "starb",
+    "s": 30.56,
+    "e": 31.28
+   }
+  ]
+ },
+ {
+  "nr": 14,
+  "text": "Und im Testament ein Schlüssel lag.",
+  "stil": "normal",
+  "start": 31.28,
+  "ende": 33.3,
+  "woerter": [
+   {
+    "w": "und",
+    "s": 31.28,
+    "e": 31.56
+   },
+   {
+    "w": "im",
+    "s": 31.56,
+    "e": 31.74
+   },
+   {
+    "w": "Testament",
+    "s": 31.74,
+    "e": 32.34
+   },
+   {
+    "w": "ein",
+    "s": 32.34,
+    "e": 32.66
+   },
+   {
+    "w": "Schlüssel",
+    "s": 32.66,
+    "e": 32.98
+   },
+   {
+    "w": "lag,",
+    "s": 32.98,
+    "e": 33.3
+   }
+  ]
+ },
+ {
+  "nr": 15,
+  "text": "„Ich konnte es dir nicht einfach sagen“, sagt er.",
+  "stil": "normal",
+  "start": 33.74,
+  "ende": 36.4,
+  "woerter": [
+   {
+    "w": "ich",
+    "s": 33.74,
+    "e": 34.06
+   },
+   {
+    "w": "konnte",
+    "s": 34.06,
+    "e": 34.34
+   },
+   {
+    "w": "es",
+    "s": 34.34,
+    "e": 34.52
+   },
+   {
+    "w": "dir",
+    "s": 34.52,
+    "e": 34.62
+   },
+   {
+    "w": "nicht",
+    "s": 34.62,
+    "e": 34.94
+   },
+   {
+    "w": "einfach",
+    "s": 34.94,
+    "e": 35.2
+   },
+   {
+    "w": "sagen,",
+    "s": 35.2,
+    "e": 35.6
+   },
+   {
+    "w": "sagt",
+    "s": 35.92,
+    "e": 36.04
+   },
+   {
+    "w": "er,",
+    "s": 36.04,
+    "e": 36.4
+   }
+  ]
+ },
+ {
+  "nr": 16,
+  "text": "„Du musstest es selbst sehen.“",
+  "stil": "normal",
+  "start": 36.64,
+  "ende": 38.16,
+  "woerter": [
+   {
+    "w": "du",
+    "s": 36.64,
+    "e": 36.8
+   },
+   {
+    "w": "musstest",
+    "s": 36.8,
+    "e": 37.22
+   },
+   {
+    "w": "es",
+    "s": 37.22,
+    "e": 37.48
+   },
+   {
+    "w": "selbst",
+    "s": 37.48,
+    "e": 37.78
+   },
+   {
+    "w": "sehen,",
+    "s": 37.78,
+    "e": 38.16
+   }
+  ]
+ },
+ {
+  "nr": 17,
+  "text": "Er legt den Schlüssel in deine Hand.",
+  "stil": "normal",
+  "start": 38.64,
+  "ende": 40.66,
+  "woerter": [
+   {
+    "w": "er",
+    "s": 38.64,
+    "e": 38.86
+   },
+   {
+    "w": "legt",
+    "s": 38.86,
+    "e": 39.18
+   },
+   {
+    "w": "den",
+    "s": 39.18,
+    "e": 39.4
+   },
+   {
+    "w": "Schlüssel",
+    "s": 39.4,
+    "e": 39.8
+   },
+   {
+    "w": "in",
+    "s": 39.8,
+    "e": 40.04
+   },
+   {
+    "w": "deine",
+    "s": 40.04,
+    "e": 40.2
+   },
+   {
+    "w": "Hand,",
+    "s": 40.2,
+    "e": 40.66
+   }
+  ]
+ },
+ {
+  "nr": 18,
+  "text": "„Ich hatte dein Leben. Jetzt kannst du meins haben.",
+  "stil": "normal",
+  "start": 41.04,
+  "ende": 43.94,
+  "woerter": [
+   {
+    "w": "ich",
+    "s": 41.04,
+    "e": 41.22
+   },
+   {
+    "w": "hatte",
+    "s": 41.22,
+    "e": 41.44
+   },
+   {
+    "w": "dein",
+    "s": 41.44,
+    "e": 41.7
+   },
+   {
+    "w": "Leben,",
+    "s": 41.7,
+    "e": 42.12
+   },
+   {
+    "w": "jetzt",
+    "s": 42.56,
+    "e": 42.82
+   },
+   {
+    "w": "kannst",
+    "s": 42.82,
+    "e": 43.06
+   },
+   {
+    "w": "du",
+    "s": 43.06,
+    "e": 43.3
+   },
+   {
+    "w": "meins",
+    "s": 43.3,
+    "e": 43.6
+   },
+   {
+    "w": "haben,",
+    "s": 43.6,
+    "e": 43.94
+   }
+  ]
+ },
+ {
+  "nr": 19,
+  "text": "Ab morgen bist du ich …",
+  "stil": "normal",
+  "start": 44.26,
+  "ende": 45.919999999999995,
+  "woerter": [
+   {
+    "w": "ab",
+    "s": 44.26,
+    "e": 44.46
+   },
+   {
+    "w": "morgen",
+    "s": 44.46,
+    "e": 44.8
+   },
+   {
+    "w": "bist",
+    "s": 44.8,
+    "e": 45.16
+   },
+   {
+    "w": "du",
+    "s": 45.16,
+    "e": 45.44
+   },
+   {
+    "w": "ich",
+    "s": 45.44,
+    "e": 45.94
+   }
+  ]
+ },
+ {
+  "nr": 20,
+  "text": "und ich gehe in den Raum.“",
+  "stil": "normal",
+  "start": 45.94,
+  "ende": 47.52,
+  "woerter": [
+   {
+    "w": "und",
+    "s": 45.94,
+    "e": 46.42
+   },
+   {
+    "w": "ich",
+    "s": 46.42,
+    "e": 46.66
+   },
+   {
+    "w": "gehe",
+    "s": 46.66,
+    "e": 46.8
+   },
+   {
+    "w": "in",
+    "s": 46.8,
+    "e": 46.98
+   },
+   {
+    "w": "den",
+    "s": 46.98,
+    "e": 47.16
+   },
+   {
+    "w": "Raum,",
+    "s": 47.16,
+    "e": 47.52
+   }
+  ]
+ },
+ {
+  "nr": 21,
+  "text": "Du siehst auf den Schlüssel.",
+  "stil": "normal",
+  "start": 47.8,
+  "ende": 49.04,
+  "woerter": [
+   {
+    "w": "du",
+    "s": 47.8,
+    "e": 47.98
+   },
+   {
+    "w": "siehst",
+    "s": 47.98,
+    "e": 48.24
+   },
+   {
+    "w": "auf",
+    "s": 48.24,
+    "e": 48.4
+   },
+   {
+    "w": "den",
+    "s": 48.4,
+    "e": 48.58
+   },
+   {
+    "w": "Schlüssel,",
+    "s": 48.58,
+    "e": 49.04
+   }
+  ]
+ },
+ {
+  "nr": 22,
+  "text": "Auf die Fotos.",
+  "stil": "normal",
+  "start": 49.32,
+  "ende": 50.48,
+  "woerter": [
+   {
+    "w": "auf",
+    "s": 49.32,
+    "e": 49.5
+   },
+   {
+    "w": "die",
+    "s": 49.5,
+    "e": 49.78
+   },
+   {
+    "w": "Fotos,",
+    "s": 49.78,
+    "e": 50.48
+   }
+  ]
+ },
+ {
+  "nr": 23,
+  "text": "Auf deinen Bruder.",
+  "stil": "normal",
+  "start": 50.78,
+  "ende": 51.92,
+  "woerter": [
+   {
+    "w": "auf",
+    "s": 50.78,
+    "e": 51.06
+   },
+   {
+    "w": "deinen",
+    "s": 51.06,
+    "e": 51.32
+   },
+   {
+    "w": "Bruder.",
+    "s": 51.32,
+    "e": 51.92
+   }
+  ]
+ }
+]

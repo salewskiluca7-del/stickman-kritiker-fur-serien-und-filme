@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}#gl,#ov{position:absolute;left:0;top:0;width:720px;height:1280px}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<canvas id="gl"></canvas><canvas id="ov" width="1080" height="1920"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import * as W from './meer.js';
+import * as P from './robo.js';
+import { figur, CW, CH, OL } from './figur.js';
+
+const PR = window.PR ?? 1.5;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(PR); renderer.setSize(720, 1280, false);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(50, 720 / 1280, .15, 600);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ss = x => { x = cl(x); return x * x * (3 - 2 * x); };
+const sm = x => { x = cl(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const blink = (t, o = 0) => { const p = (t + o) % 3.4; return p < .14 ? Math.sin(p / .14 * Math.PI) : 0; };
+
+// ---------- Licht
+const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04;
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 220 }); scene.add(sun, sun.target);
+const hemi = new THREE.HemisphereLight('#fff', '#888', 1); scene.add(hemi);
+const pm = new THREE.PMREMGenerator(renderer);
+const STIMMUNG = {};
+for (const [k, rot] of [['tag', -.9], ['abend', 3.14], ['nacht', 2.2]]) { const t = W.himmel(k); STIMMUNG[k] = { bg: t, env: pm.fromEquirectangular(t).texture, rot }; }
+const PRESET = {
+  wohnung: { ft: 1, h: 'abend', dir: V(-.8, .9, .35), col: '#ffe2c0', i: 2.2, hs: '#fff4e6', hg: '#6a5040', hi: 1.25, fog: '#3a3028', fd: .006, exp: 1.15, env: .35, bg: '#2a2420' },
+  studio: { ft: 1, h: 'abend', dir: V(.4, 1, .8), col: '#e8f0ff', i: .7, hs: '#dce8ff', hg: '#1a2238', hi: .55, fog: '#1a2238', fd: .01, exp: 1.05, env: .35, bg: '#1a2238' },
+};
+scene.fog = new THREE.FogExp2('#cfe2ef', .003);
+let SDIR = V(0, 1, 0), FT = 1;
+function stimmung(k) {
+  const p = PRESET[k], s = STIMMUNG[p.h]; FT = p.ft ?? 1;
+  scene.background = s.bg; scene.environment = s.env; scene.backgroundRotation.set(0, s.rot, 0); scene.environmentRotation.set(0, s.rot, 0); scene.environmentIntensity = p.env;
+  sun.color.set(p.col); sun.intensity = p.i; hemi.color.set(p.hs); hemi.groundColor.set(p.hg); hemi.intensity = p.hi;
+  if (p.bg) scene.background = new THREE.Color(p.bg); scene.fog.color.set(p.fog); scene.fog.density = p.fd; renderer.toneMappingExposure = p.exp; SDIR = p.dir.clone().normalize();
+}
+
+// ---------- Welt
+const H = P.welt(scene);
+let T = 0;
+class Figur {
+  constructor(typ, H, extra = {}, res = 1) {
+    this.typ = typ; this.H = H; this.extra = extra; this.res = res;
+    this.c = document.createElement('canvas'); this.c.width = Math.round(CW * res); this.c.height = Math.round(CH * res); this.g = this.c.getContext('2d');
+    this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
+    const w = H * CW / CH, geo = new THREE.PlaneGeometry(w, H); geo.translate(0, H / 2 - H * .024, 0);
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, alphaTest: .08, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    this.mesh.castShadow = true;
+    this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.tex, alphaTest: .5 });
+    scene.add(this.mesh);
+    const bc = document.createElement('canvas'); bc.width = bc.height = 64; const bx = bc.getContext('2d'); const gr = bx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); bx.fillStyle = gr; bx.fillRect(0, 0, 64, 64);
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(.9, .5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false })); this.blob.rotation.x = -Math.PI / 2; scene.add(this.blob);
+  }
+  set(...a) { this.pend = a; }
+  _set(p, dir, o, tint = 1) {
+    p = p.clone(); o = { ...o };
+    const s = .86 * this.H / 1024;
+    let blobX = 0;
+    if (o.sitzAuf) { const { y, boden } = o.sitzAuf; o.sitz = true; o.bein = (y - boden) / s - 3; p.y = y - .8393 * this.H + 778 * s; o.boden = boden; o.bob = (o.bob ?? Math.sin(T * 2.3 + this.H * 5) * 3) * .5; blobX = 175 * s; }
+    this.mesh.visible = true; this.blob.visible = !o.keinBlob;
+    this.mesh.position.copy(p);
+    const dx = cam.position.x - p.x, dz = cam.position.z - p.z; this.mesh.rotation.y = Math.atan2(dx, dz);
+    const right = new THREE.Vector3(); cam.getWorldDirection(right); right.cross(cam.up).normalize();
+    const flip = dir.dot(right) < 0;
+    const fr = right.clone().multiplyScalar(flip ? -blobX : blobX);
+    this.blob.position.set(p.x + fr.x, (o.boden ?? p.y) + .015, p.z + fr.z); this.blob.scale.set(o.sitz ? 1.1 : 1, 1, 1);
+    this.g.setTransform(1, 0, 0, 1, 0, 0); this.g.clearRect(0, 0, this.c.width, this.c.height); this.g.setTransform(this.res, 0, 0, this.res, 0, 0);
+    figur(this.g, { typ: this.typ, flip, t: T, blink: blink(T, this.H * 7), bob: Math.sin(T * 2.3 + this.H * 5) * 4, ...this.extra, ...o });
+    this.tex.needsUpdate = true; this.mesh.material.color.setScalar(tint * FT);
+  }
+  hide() { this.mesh.visible = this.blob.visible = false; this.pend = null; }
+}
+
+// ---------- Post
+const rtMS = new THREE.WebGLRenderTarget(720 * PR, 1280 * PR, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, rtMS); composer.setPixelRatio(PR); composer.setSize(720, 1280);
+composer.addPass(new RenderPass(scene, cam));
+const bokeh = new BokehPass(scene, cam, { focus: 5, aperture: .003, maxblur: .007 }); composer.addPass(bokeh);
+const bloom = new UnrealBloomPass(new THREE.Vector2(720, 1280), .4, .5, .95); composer.addPass(bloom);
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uFlash: { value: 0 }, uRot: { value: 0 }, uFade: { value: 0 }, uVig: { value: .62 }, uSepia: { value: 0 }, uMono: { value: 0 }, uFlashFarbe: { value: new THREE.Color(1, 1, 1) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uFlash, uRot, uFade, uVig, uSepia, uMono; uniform vec3 uFlashFarbe; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uT*37.)*43758.5453); }
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 q = vUv-.5; float r = length(q*vec2(1.,.75));
+      float v = smoothstep(.85,.25,r); c.rgb *= mix(uVig, 1., v);
+      float l = dot(c.rgb, vec3(.299,.587,.114)); vec3 sep = vec3(l)*vec3(1.12,.92,.66) + vec3(.03,.01,0.);
+      c.rgb = mix(c.rgb, sep, uSepia); c.rgb *= mix(1., mix(.55, 1., v), uSepia);
+      c.rgb = mix(c.rgb, c.rgb*vec3(1.3,.35,.3), uRot*(.35 + .65*smoothstep(.2,.8,r)));
+      c.rgb += (h(vUv*vec2(1080.,1920.))-.5)*(.012 + uSepia*.05);
+      { float lm = dot(c.rgb, vec3(.299,.587,.114)); vec2 px = vUv*vec2(1080.,1920.); vec2 cel = mod(px, 9.) - 4.5; float dotR = (1. - lm) * 5.2; float ht = smoothstep(dotR + .8, dotR - .8, length(cel)); float ink = lm > .78 ? 1. : (lm < .12 ? 0. : 1. - ht * .9); c.rgb = mix(c.rgb, vec3(ink) * vec3(1., .99, .96), uMono); }
+      c.rgb = mix(c.rgb, uFlashFarbe, uFlash); c.rgb *= 1.-uFade; gl_FragColor = c; }`
+}); composer.addPass(grade);
+composer.addPass(new OutputPass());
+
+// ---------- Overlay
+const ov = document.getElementById('ov'), o2 = ov.getContext('2d');
+const WORTE = await (await fetch('woerter.json')).json();
+const Wt = i => WORTE[i][1], We = i => WORTE[i][2];
+const GOLD = new Set(['unbelievable!', 'Crumbs,', 'dust', 'hair...', 'Loud,', 'heavy,', 'stuck', 'Roborock', 'Q7', 'M5.', 'ten', 'thousand', 'pascals', 'everything.', 'vacuums', 'mops', 'anti-tangle', 'laser,', 'app.', 'two', 'hundred', 'forty', 'TikTok', 'Shop', 'one', 'fifty', 'percent', 'off!', 'chill', 'link']);
+const UT_Y = 1290;
+const GRP = []; { let i = 0; while (i < WORTE.length) { const g = [i]; const Ln = s => s.replace(/[^\p{L}0-9]/gu, '').length;
+  if (i + 1 < WORTE.length && Ln(WORTE[i][0]) <= 4 && Ln(WORTE[i][0]) + Ln(WORTE[i + 1][0]) <= 11 && WORTE[i + 1][1] - WORTE[i][2] < .35 && !/[.,?!:…]$/.test(WORTE[i][0])) g.push(i + 1);
+  GRP.push(g); i += g.length; } }
+function untertitel(t) {
+  for (let k = GRP.length - 1; k >= 0; k--) {
+    const g = GRP[k], t0 = Wt(g[0]) - .04, ende = k + 1 < GRP.length ? Math.min(Wt(GRP[k + 1][0]) - .04, We(g[g.length - 1]) + .6) : We(g[g.length - 1]) + .6;
+    if (t < t0 || t > ende) continue;
+    const txt = g.map(i => WORTE[i][0].replace(/"/g, '').replace('1978.', '1978.')).join(' ');
+    const a = Math.min(1, (t - t0) / .09), s = .78 + .22 * (1 - Math.pow(1 - a, 3)) + Math.sin(Math.min(1, (t - t0) / .2) * Math.PI) * .06;
+    o2.save(); o2.translate(540, UT_Y); o2.scale(s, s);
+    o2.font = '900 96px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+    const wd = o2.measureText(txt).width; if (wd > 960) { const f = 960 / wd; o2.scale(f, f); }
+    o2.lineWidth = 22; o2.strokeStyle = '#000'; o2.shadowColor = 'rgba(0,0,0,.45)'; o2.shadowBlur = 18; o2.shadowOffsetY = 6; o2.strokeText(txt, 0, 0); o2.shadowColor = 'transparent';
+    const gold = g.some(i => GOLD.has(WORTE[i][0]));
+    o2.fillStyle = gold ? '#ffd23f' : '#fff'; o2.fillText(txt, 0, 0); o2.restore(); break;
+  }
+}
+function proj(v) { const p = v.clone().project(cam); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; }
+function backOut(d, T0 = .18) { const a = Math.min(1, d / T0); return 1 + 2.2 * Math.pow(a - 1, 3) + 1.4 * Math.pow(a - 1, 2); }
+function pop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.4; if (d < 0 || d > D) return;
+  const back = backOut(d), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y - d * (opt.steig ?? 30)); o2.rotate((opt.rot || 0) + (opt.wackel ? Math.sin(d * 30) * .05 : 0)); o2.scale(back * (opt.s || 1), back * (opt.s || 1));
+  o2.font = `900 ${opt.px || 150}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+  const wd = o2.measureText(txt).width; if (wd > 1000) { o2.scale(1000 / wd, 1000 / wd); }
+  o2.lineWidth = opt.lw || 26; o2.strokeStyle = opt.rand || OL; o2.strokeText(txt, 0, 0); o2.fillStyle = opt.farbe || '#ffd23f'; o2.fillText(txt, 0, 0);
+  o2.restore();
+}
+function stempelPop(txt, x, y, t, t0, opt = {}) {
+  const d = t - t0, D = opt.dauer || 1.6; if (d < 0 || d > D) return;
+  const k = cl(d / .12), sc = lerp(2.2, 1, k * k) * (opt.s || 1), fade = Math.min(1, (D - d) / .25);
+  o2.save(); o2.globalAlpha = fade * (.4 + .6 * k); o2.translate(x, y); o2.rotate(opt.rot ?? -.22); o2.scale(sc, sc);
+  o2.font = `900 ${opt.px || 130}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle';
+  const w = o2.measureText(txt).width + 70, h = (opt.px || 130) * 1.25, col = opt.farbe || '#e02a2a';
+  if (w > 1000 / sc) { const f = 1000 / sc / w; o2.scale(f, f); }
+  o2.lineWidth = 16; o2.strokeStyle = OL; o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, 18); o2.stroke();
+  o2.lineWidth = 10; o2.strokeStyle = col; o2.stroke();
+  o2.lineWidth = 18; o2.lineJoin = 'round'; o2.strokeStyle = OL; o2.strokeText(txt, 0, 6); o2.fillStyle = col; o2.fillText(txt, 0, 6);
+  if (opt.durch) { const k2 = cl(opt.durch); o2.lineCap = 'round'; o2.lineWidth = 30; o2.strokeStyle = OL; o2.beginPath(); o2.moveTo(-w / 2 - 20, 30); o2.lineTo(-w / 2 - 20 + (w + 40) * k2, -30); o2.stroke(); o2.lineWidth = 18; o2.strokeStyle = '#ffd23f'; o2.stroke(); }
+  o2.restore();
+}
+function speedlines(t, st, y0 = 120, y1 = 1770) {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .5 * st; o2.strokeStyle = '#fff'; o2.lineCap = 'round';
+  for (let i = 0; i < 30; i++) { const r = Math.sin(i * 91.7) * .5 + .5, y = y0 + r * (y1 - y0), ph = (t * 3.2 + i * .137) % 1, x = 1250 - ph * 1600, l = 160 + (i % 5) * 80; o2.lineWidth = 3 + (i % 3) * 2; o2.beginPath(); o2.moveTo(x, y); o2.lineTo(x + l, y); o2.stroke(); }
+  o2.restore();
+}
+function zoomlinien(x, y, t, st, col = '#fff') {
+  if (st <= 0) return; o2.save(); o2.globalAlpha = .45 * st; o2.fillStyle = col;
+  for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2 + Math.sin(i * 7.1) * .05, r0 = 430 + ((t * 900 + i * 53) % 260), r1 = r0 + 220 + (i % 4) * 60, w = .012;
+    o2.beginPath(); o2.moveTo(x + Math.cos(a - w) * r0, y + Math.sin(a - w) * r0); o2.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1); o2.lineTo(x + Math.cos(a + w) * r0, y + Math.sin(a + w) * r0); o2.fill(); }
+  o2.restore();
+}
+// Dosis-Messgerät
+function box2(txt, a, x = 540, y = 300, bg = '#2a2440', px = 96, farbe = '#ffd23f') {
+  if (a <= 0) return;
+  o2.save(); o2.globalAlpha = Math.min(1, a); o2.translate(x, y); const b = .85 + .15 * Math.min(1, a); o2.scale(b, b);
+  o2.font = `900 ${px}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round'; let w = o2.measureText(txt).width + 90; const h = px * 1.5;
+  if (w > 1020) { o2.scale(1020 / w, 1020 / w); }
+  o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, 36); o2.fillStyle = bg; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.lineWidth = 18; o2.strokeText(txt, 0, 6); o2.fillStyle = farbe; o2.fillText(txt, 0, 6); o2.restore();
+}
+function herz(x, y, s, t, t0, D, schlag) {
+  const d = t - t0; if (d < 0 || d > D) return; const b = backOut(d, .2), fade = Math.min(1, (D - d) / .25);
+  const p = schlag ? 1 + .12 * Math.max(0, Math.sin(t * 7.5)) ** 8 : 1;
+  o2.save(); o2.globalAlpha = fade; o2.translate(x, y); o2.scale(b * s * p, b * s * p);
+  o2.beginPath(); o2.moveTo(0, 70); o2.bezierCurveTo(-150, -20, -80, -130, 0, -60); o2.bezierCurveTo(80, -130, 150, -20, 0, 70); o2.fillStyle = schlag ? '#e0303a' : '#7a6a70'; o2.fill(); o2.lineWidth = 12; o2.strokeStyle = OL; o2.stroke();
+  if (!schlag) { o2.strokeStyle = OL; o2.lineWidth = 8; o2.beginPath(); o2.moveTo(-10, -50); o2.lineTo(10, -10); o2.lineTo(-12, 20); o2.lineTo(6, 55); o2.stroke(); }
+  o2.restore();
+}
+function heiligenschein(x, y, s, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(x, y); o2.scale(s, s); o2.shadowColor = '#ffe680'; o2.shadowBlur = 40; o2.lineWidth = 22; o2.strokeStyle = '#ffe680'; o2.beginPath(); o2.ellipse(0, 0, 130, 34, 0, 0, 7); o2.stroke(); o2.shadowBlur = 0; o2.lineWidth = 6; o2.strokeStyle = '#fff6c0'; o2.stroke(); o2.restore(); }
+function hoerner(x, y, s, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(x, y); o2.scale(s, s); o2.lineJoin = 'round';
+  for (const sx of [-1, 1]) { o2.beginPath(); o2.moveTo(sx * 60, 20); o2.quadraticCurveTo(sx * 150, -20, sx * 140, -150); o2.quadraticCurveTo(sx * 110, -40, sx * 20, 0); o2.closePath(); o2.fillStyle = '#c8262c'; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke(); } o2.restore(); }
+function mangaRahmen(t, t0) { // Panel-Rahmen + Kasten "MANGA"
+  const a = ss((t - t0) / .2); if (a <= 0) return;
+  o2.save(); o2.globalAlpha = a; o2.lineWidth = 22; o2.strokeStyle = '#111'; o2.strokeRect(40, 150, 1000, 1500);
+  o2.fillStyle = '#fbfaf6'; o2.fillRect(0, 0, 1080, 150); o2.fillRect(0, 1650, 1080, 270); o2.fillRect(0, 0, 40, 1920); o2.fillRect(1040, 0, 40, 1920);
+  o2.translate(90, 190); o2.rotate(-.04); o2.fillStyle = '#111'; o2.fillRect(0, 0, 330, 110); o2.fillStyle = '#fbfaf6'; o2.font = '900 80px Inter'; o2.textBaseline = 'middle'; o2.fillText('MANGA', 22, 58);
+  o2.restore();
+}
+function glitch(t, st) { if (st <= 0) return; o2.save(); for (let i = 0; i < 10; i++) { const y = (Math.sin(i * 91.7 + Math.floor(t * 20) * 3.1) * .5 + .5) * 1920, h = 8 + (i % 4) * 14; o2.globalAlpha = .35 * st; o2.fillStyle = i % 2 ? '#c88aff' : '#3ad8ff'; o2.fillRect(0, y, 1080, h); } o2.restore(); }
+// ---------- Hilfen
+function kamera(pos, ziel, fov = 50, ap = .003, fokus) { if (window.CAMFIX) { pos = window.CAMFIX[0]; ziel = window.CAMFIX[1]; fokus = 8; fov = 50; } cam.position.copy(pos); cam.lookAt(ziel); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); bokeh.uniforms.focus.value = fokus ?? pos.distanceTo(ziel); bokeh.uniforms.aperture.value = ap; }
+function bahn(pts, u) { return new THREE.CatmullRomCurve3(pts).getPoint(cl(u)); }
+const LATER = []; const D = f => LATER.push(f);
+function geh(a, b, t, t0, dur) { const u = cl((t - t0) / dur), k = ss(u); const p = a.clone().lerp(b, k); const v = u > 0 && u < 1 ? Math.min(1, Math.sin(u * Math.PI) * 2.2) : 0; return { p, walk: v, phase: (t - t0) * 7.5, fertig: u >= 1 }; }
+const Wp = (o, x, y, z) => V(o.x + x, o.y + y, o.z + z);
+const kopf = (f, p) => p.clone().add(V(0, f.H * .8, 0));
+function funkeln(x, y, t, a, col = '#ffe7a0') { if (a <= 0) return; o2.save(); o2.globalAlpha = a; for (let i = 0; i < 7; i++) { const ph = (t * 1.3 + i / 7) % 1, r = 60 + i * 30, w = i * 2.1 + t; const px = x + Math.cos(w) * r, py = y + Math.sin(w) * r * .7 - ph * 60, s = Math.sin(ph * Math.PI) * 22; o2.fillStyle = col; o2.beginPath(); for (let k = 0; k < 8; k++) { const rr = k % 2 ? s * .3 : s; o2.lineTo(px + Math.cos(k * Math.PI / 4) * rr, py + Math.sin(k * Math.PI / 4) * rr); } o2.fill(); } o2.restore(); }
+function geldregen(t, t0, a = 1) { if (t < t0) return; o2.save(); o2.globalAlpha = a; for (let i = 0; i < 18; i++) { const x = (i * 157.3) % 1080, y = ((t - t0) * (380 + (i % 4) * 90) + (i * 233) % 600) - 200; if (y > 1950) continue; o2.save(); o2.translate(x + Math.sin(t * 3 + i) * 40, y); o2.rotate(Math.sin(t * 4 + i) * .6); o2.beginPath(); o2.rect(-60, -30, 120, 60); o2.fillStyle = '#5ab04a'; o2.fill(); o2.lineWidth = 6; o2.strokeStyle = OL; o2.stroke(); o2.beginPath(); o2.arc(0, 0, 16, 0, 7); o2.fillStyle = '#3a8a3a'; o2.fill(); o2.fillStyle = '#e8f4d8'; o2.font = '900 24px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.fillText('$', 0, 1); o2.restore(); } o2.restore(); }
+function sanduhrIcon(x, y, s, t, a, col = '#ff3a3a') { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(x, y); o2.scale(s, s); o2.rotate(Math.sin(t * 6) * .06); o2.lineJoin = 'round';
+  o2.beginPath(); o2.moveTo(-70, -100); o2.lineTo(70, -100); o2.lineTo(8, 0); o2.lineTo(70, 100); o2.lineTo(-70, 100); o2.lineTo(-8, 0); o2.closePath(); o2.fillStyle = 'rgba(255,255,255,.85)'; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  const f = (t * .8) % 1; o2.fillStyle = col; o2.beginPath(); o2.moveTo(-56 * (1 - f), -86 + f * 76); o2.lineTo(56 * (1 - f), -86 + f * 76); o2.lineTo(0, -8); o2.closePath(); o2.fill();
+  o2.beginPath(); o2.moveTo(-56, 88); o2.lineTo(56, 88); o2.lineTo(56 * (1 - f * .8), 88 - 60 * f); o2.lineTo(-56 * (1 - f * .8), 88 - 60 * f); o2.closePath(); o2.fill(); o2.fillRect(-3, -6, 6, 92);
+  for (const yy of [-110, 110]) { o2.beginPath(); o2.roundRect(-88, yy - 12, 176, 24, 8); o2.fillStyle = '#3a2a22'; o2.fill(); o2.lineWidth = 10; o2.stroke(); }
+  o2.restore(); }
+function karte(txt, x, y, t, t0, rot, bg) { const d = t - t0; if (d < 0) return; const b = backOut(d, .22); o2.save(); o2.translate(x, y); o2.rotate(rot + Math.sin(t * 2 + x) * .03); o2.scale(b, b);
+  o2.beginPath(); o2.roundRect(-150, -90, 300, 180, 26); o2.fillStyle = bg; o2.fill(); o2.lineWidth = 12; o2.strokeStyle = OL; o2.stroke();
+  o2.font = '900 54px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round'; o2.lineWidth = 14; o2.strokeText(txt, 0, 4); o2.fillStyle = '#fff'; o2.fillText(txt, 0, 4); o2.restore(); }
+function glanz(x, y, r, a, col = 'rgba(255,255,255,') { if (a <= 0) return; o2.save(); const g = o2.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col + (.9 * a) + ')'); g.addColorStop(1, col + '0)'); o2.fillStyle = g; o2.fillRect(x - r, y - r, r * 2, r * 2); o2.restore(); }
+
+function zyklus(t, a) {   // Kreislauf-Grafik: 33 Jahre
+  if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(540, 820); const b = .8 + .2 * Math.min(1, a); o2.scale(b, b);
+  o2.lineWidth = 26; o2.strokeStyle = OL; o2.beginPath(); o2.arc(0, 0, 300, 0, 7); o2.stroke(); o2.lineWidth = 14; o2.strokeStyle = '#9ab8ff'; o2.stroke();
+  for (let i = 0; i < 3; i++) { const w = t * 1.2 + i * Math.PI * 2 / 3; o2.save(); o2.rotate(w); o2.translate(300, 0); o2.beginPath(); o2.moveTo(-34, -10); o2.lineTo(0, 40); o2.lineTo(34, -10); o2.closePath(); o2.fillStyle = '#9ab8ff'; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke(); o2.restore(); }
+  o2.font = '900 76px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.lineJoin = 'round';
+  for (const [txt, w] of [['1953', -Math.PI / 2], ['1986', Math.PI / 6], ['2019', Math.PI * 5 / 6]]) { const x = Math.cos(w) * 300, y = Math.sin(w) * 300; o2.lineWidth = 18; o2.strokeStyle = OL; o2.strokeText(txt, x, y); o2.fillStyle = '#fff'; o2.fillText(txt, x, y); }
+  o2.font = '900 190px Inter'; o2.lineWidth = 26; o2.strokeText('33', 0, -20); o2.fillStyle = '#ffd23f'; o2.fillText('33', 0, -20); o2.font = '900 64px Inter'; o2.lineWidth = 16; o2.strokeText('YEARS', 0, 100); o2.fillStyle = '#fff'; o2.fillText('YEARS', 0, 100);
+  o2.restore(); }
+function lupe(x, y, r, t, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.translate(x + Math.sin(t * 1.5) * 20, y + Math.cos(t * 1.2) * 14);
+  o2.lineCap = 'round'; o2.lineWidth = 60; o2.strokeStyle = OL; o2.beginPath(); o2.moveTo(r * .7, r * .7); o2.lineTo(r * 1.5, r * 1.5); o2.stroke(); o2.lineWidth = 40; o2.strokeStyle = '#6a4a2a'; o2.stroke();
+  o2.beginPath(); o2.arc(0, 0, r, 0, 7); o2.fillStyle = 'rgba(200,230,255,.12)'; o2.fill(); o2.lineWidth = 34; o2.strokeStyle = OL; o2.stroke(); o2.lineWidth = 20; o2.strokeStyle = '#c9ccd4'; o2.stroke();
+  o2.beginPath(); o2.arc(-r * .3, -r * .3, r * .5, Math.PI * 1.1, Math.PI * 1.5); o2.lineWidth = 14; o2.strokeStyle = 'rgba(255,255,255,.6)'; o2.stroke(); o2.restore(); }
+
+// ---------- Zusatz-Overlays
+const PROD = new Image(); PROD.src = 'produkt.png';
+function handyRahmen(x, y, s, a, inhalt) {
+  if (a <= 0) return; const b = backOut(a * .3, .3); o2.save(); o2.globalAlpha = Math.min(1, a * 3); o2.translate(x, y); o2.scale(s * b, s * b);
+  o2.beginPath(); o2.roundRect(-250, -470, 500, 940, 60); o2.fillStyle = '#121418'; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.save(); o2.beginPath(); o2.roundRect(-226, -440, 452, 880, 40); o2.clip(); o2.fillStyle = '#f6f4f0'; o2.fillRect(-226, -440, 452, 880); inhalt(); o2.restore();
+  o2.beginPath(); o2.roundRect(-60, -432, 120, 26, 13); o2.fillStyle = '#121418'; o2.fill(); o2.restore();
+}
+function produktKarte(x, y, w, a, rot = 0) {
+  if (a <= 0 || !PROD.complete) return; const b = backOut(a * .3, .3), h = w * PROD.height / PROD.width;
+  o2.save(); o2.globalAlpha = Math.min(1, a * 3); o2.translate(x, y); o2.rotate(rot); o2.scale(b, b);
+  o2.beginPath(); o2.roundRect(-w / 2 - 14, -h / 2 - 14, w + 28, h + 28, 26); o2.fillStyle = '#fff'; o2.shadowColor = 'rgba(0,0,0,.45)'; o2.shadowBlur = 30; o2.shadowOffsetY = 12; o2.fill(); o2.shadowColor = 'transparent'; o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke();
+  o2.drawImage(PROD, -w / 2, -h / 2, w, h); o2.restore();
+}
+function badge(txt, x, y, t, t0, bg = '#fff', farbe = OL, px = 64) {
+  const d = t - t0; if (d < 0) return; const b = backOut(d, .2), dx = (1 - Math.min(1, d / .25)) * 300;
+  o2.save(); o2.translate(x + dx, y); o2.scale(b, b); o2.font = `900 ${px}px Inter`; o2.textAlign = 'center'; o2.textBaseline = 'middle';
+  const w = o2.measureText(txt).width + 110, h = px * 1.55;
+  o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, h / 2); o2.fillStyle = bg; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke();
+  o2.beginPath(); o2.arc(-w / 2 + h / 2, 0, h * .3, 0, 7); o2.fillStyle = '#2fae5a'; o2.fill(); o2.lineWidth = 7; o2.strokeStyle = '#fff'; o2.beginPath(); o2.moveTo(-w / 2 + h / 2 - 14, 0); o2.lineTo(-w / 2 + h / 2 - 3, 12); o2.lineTo(-w / 2 + h / 2 + 16, -12); o2.stroke();
+  o2.fillStyle = farbe; o2.fillText(txt, 22, 4); o2.restore();
+}
+function pfeilRunter(x, y, t, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = Math.min(1, a); o2.translate(x, y + Math.sin(t * 8) * 18); o2.beginPath(); o2.moveTo(-50, -80); o2.lineTo(50, -80); o2.lineTo(50, 0); o2.lineTo(100, 0); o2.lineTo(0, 100); o2.lineTo(-100, 0); o2.lineTo(-50, 0); o2.closePath(); o2.fillStyle = '#ff2d55'; o2.fill(); o2.lineWidth = 12; o2.strokeStyle = OL; o2.stroke(); o2.restore(); }
+function euroRegen(t, t0, a = 1) { if (t < t0) return; o2.save(); o2.globalAlpha = a; for (let i = 0; i < 20; i++) { const x = (i * 157.3) % 1080, y = ((t - t0) * (380 + (i % 4) * 90) + (i * 233) % 600) - 200; if (y > 1950) continue; o2.save(); o2.translate(x + Math.sin(t * 3 + i) * 40, y); o2.rotate(Math.sin(t * 4 + i) * .6);
+  if (i % 3) { o2.beginPath(); o2.rect(-64, -32, 128, 64); o2.fillStyle = i % 2 ? '#7ab0d8' : '#e0a050'; o2.fill(); o2.lineWidth = 6; o2.strokeStyle = OL; o2.stroke(); o2.fillStyle = '#fff'; o2.font = '900 34px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.fillText('€', 0, 2); }
+  else { o2.beginPath(); o2.arc(0, 0, 30, 0, 7); o2.fillStyle = '#f0c040'; o2.fill(); o2.lineWidth = 6; o2.strokeStyle = OL; o2.stroke(); o2.fillStyle = '#8a6010'; o2.font = '900 32px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; o2.fillText('€', 0, 2); }
+  o2.restore(); } o2.restore(); }
+function laermLinien(x, y, t, a) { if (a <= 0) return; o2.save(); o2.globalAlpha = a; o2.strokeStyle = '#fff'; o2.lineCap = 'round'; for (let s = -1; s <= 1; s += 2) for (let i = 0; i < 3; i++) { const r = 70 + i * 45 + ((t * 160) % 45); o2.lineWidth = 12; o2.beginPath(); o2.arc(x, y, r, s > 0 ? -.6 : Math.PI - .6, s > 0 ? .6 : Math.PI + .6); o2.strokeStyle = OL; o2.stroke(); o2.lineWidth = 6; o2.strokeStyle = '#fff'; o2.stroke(); } o2.restore(); }
+function buerste(x, y, s, haare, t) {   // Bürstenwalze, mit oder ohne Haare
+  o2.save(); o2.translate(x, y); o2.scale(s, s);
+  o2.beginPath(); o2.roundRect(-200, -60, 400, 120, 60); o2.fillStyle = haare ? '#e8e2d6' : '#f0f2f4'; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke();
+  o2.save(); o2.beginPath(); o2.roundRect(-200, -60, 400, 120, 60); o2.clip();
+  for (let i = -6; i < 7; i++) { const ph = ((t * 1.5) % 1) * 60; o2.beginPath(); o2.moveTo(i * 60 + ph - 60, 70); o2.lineTo(i * 60 + ph + 20, -70); o2.lineWidth = 18; o2.strokeStyle = haare ? '#b84a3a' : '#3aa0d8'; o2.stroke(); }
+  if (haare) { o2.strokeStyle = '#2a1c14'; o2.lineWidth = 4; for (let k = 0; k < 26; k++) { o2.beginPath(); const xx = -180 + (k * 37) % 360; o2.ellipse(xx, 0, 30 + (k % 4) * 8, 58, (k % 5) * .2 - .4, 0, 7); o2.stroke(); } }
+  o2.restore();
+  for (const sx of [-1, 1]) { o2.beginPath(); o2.roundRect(sx * 215 - 18, -30, 36, 60, 10); o2.fillStyle = '#5a5e66'; o2.fill(); o2.lineWidth = 8; o2.strokeStyle = OL; o2.stroke(); }
+  o2.restore();
+}
+function zeichen(x, y, ok, s = 1) { o2.save(); o2.translate(x, y); o2.scale(s, s); o2.beginPath(); o2.arc(0, 0, 56, 0, 7); o2.fillStyle = ok ? '#2fae5a' : '#e0303a'; o2.fill(); o2.lineWidth = 10; o2.strokeStyle = OL; o2.stroke(); o2.lineWidth = 14; o2.lineCap = 'round'; o2.strokeStyle = '#fff'; o2.beginPath();
+  if (ok) { o2.moveTo(-24, 2); o2.lineTo(-6, 22); o2.lineTo(26, -18); } else { o2.moveTo(-20, -20); o2.lineTo(20, 20); o2.moveTo(20, -20); o2.lineTo(-20, 20); } o2.stroke(); o2.restore(); }
+function preisSchild(x, y, s, a, txt, col = '#fff', bg = '#2a2440', durch = 0) {
+  if (a <= 0) return; const b = backOut(a * .3, .3); o2.save(); o2.translate(x, y); o2.scale(s * b, s * b); o2.rotate(-.04);
+  o2.font = '900 150px Inter'; o2.textAlign = 'center'; o2.textBaseline = 'middle'; const w = o2.measureText(txt).width + 90;
+  o2.beginPath(); o2.roundRect(-w / 2, -110, w, 220, 40); o2.fillStyle = bg; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke();
+  o2.fillStyle = col; o2.fillText(txt, 0, 10);
+  if (durch > 0) { const k = cl(durch); o2.lineCap = 'round'; o2.lineWidth = 34; o2.strokeStyle = OL; o2.beginPath(); o2.moveTo(-w / 2 + 10, 50); o2.lineTo(-w / 2 + 10 + (w - 20) * k, 50 - 100 * k); o2.stroke(); o2.lineWidth = 20; o2.strokeStyle = '#ff2d55'; o2.stroke(); }
+  o2.restore();
+}
+function appKarte(t, k) {   // eigene Karten-App-Ansicht (generisch)
+  o2.fillStyle = '#eef2f6'; o2.fillRect(-226, -440, 452, 880);
+  o2.fillStyle = '#1e2430'; o2.font = '900 34px Inter'; o2.textAlign = 'left'; o2.fillText('My Home', -190, -360);
+  const raeume = [[-190, -300, 200, 230, '#bfe0f8'], [20, -300, 170, 150, '#c8f0d0'], [20, -140, 170, 230, '#f8e0c0'], [-190, -60, 200, 150, '#f0d0e8']];
+  raeume.forEach(([x, y, w, h, c], i) => { const a = cl(k * 4 - i); if (a <= 0) return; o2.globalAlpha = a; o2.fillStyle = c; o2.fillRect(x, y, w, h); o2.lineWidth = 6; o2.strokeStyle = '#3a4a60'; o2.strokeRect(x, y, w, h); o2.globalAlpha = 1; });
+  const px = -90 + Math.sin(t * 1.3) * 70, py = -190 + Math.cos(t * 1.1) * 60; o2.beginPath(); o2.arc(px, py, 16, 0, 7); o2.fillStyle = '#fff'; o2.fill(); o2.lineWidth = 6; o2.strokeStyle = '#2a7ad8'; o2.stroke();
+  o2.beginPath(); o2.roundRect(-190, 190, 380, 90, 45); o2.fillStyle = '#ff2d55'; o2.fill(); o2.fillStyle = '#fff'; o2.font = '900 40px Inter'; o2.textAlign = 'center'; o2.fillText('▶  CLEAN', 0, 250);
+  o2.font = '700 28px Inter'; o2.fillStyle = '#5a6270'; o2.fillText('Vacuum + Mop', 0, 330);
+}
+
+// ---------- Figuren
+const HELD = new Figur('zuschauer', 1.78, {});
+const ALLE = [HELD];
+
+const S = {};
+[4, 11, 26, 34, 46, 55, 68, 82, 90, 112, 124].forEach((w, i) => S['s' + (i + 2)] = Wt(w) - .2);
+S.END = We(WORTE.length - 1) + 1.3;
+window.S = S; window.CAM = cam;
+const WH = P.WOHN, SD = P.STUDIO;
+const SOFA = { y: H.sofaSitz, boden: 0 };
+const kopfP = (f) => f.mesh.position.clone().add(V(0, f.H * .82, 0));
+
+// Roboterpfad (Mähmuster), konstante Geschwindigkeit
+const PFAD = (() => { const pts = []; const zs = [1.0, .65, .3, -.05, -.4, -.75, -1.1, -1.45, -1.8]; zs.forEach((z, i) => { const a = i % 2 ? 2.9 : -2.9, b = -a; if (!i) pts.push([a, z]); else pts.push([a, z]); pts.push([b, z]); }); return pts; })();
+const V_ROBO = 1.5;
+const PSAMP = (() => { const out = []; let tt = 0; for (let i = 0; i < PFAD.length - 1; i++) { const [x0, z0] = PFAD[i], [x1, z1] = PFAD[i + 1], L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / .04)); for (let k = 0; k < n; k++) { const u = k / n; out.push({ x: lerp(x0, x1, u), z: lerp(z0, z1, u), t: tt + u * L / V_ROBO, ry: Math.atan2(x1 - x0, z1 - z0) }); } tt += L / V_ROBO; } return out; })();
+function roboAt(tl) { let i = 0; while (i < PSAMP.length - 1 && PSAMP[i + 1].t <= tl) i++; const a = PSAMP[i], b = PSAMP[Math.min(i + 1, PSAMP.length - 1)], u = b.t > a.t ? cl((tl - a.t) / (b.t - a.t)) : 0;
+  // weiche Drehung an den Ecken
+  let ry = a.ry; const j = Math.min(PSAMP.length - 1, i + 3); const d = ((PSAMP[j].ry - a.ry + Math.PI * 3) % (Math.PI * 2)) - Math.PI; ry = a.ry + d * .5;
+  return { x: lerp(a.x, b.x, u), z: lerp(a.z, b.z, u), ry, i }; }
+const DTC = P.H.dreck.map(d => { for (const p of PSAMP) if (Math.hypot(p.x - d.x, p.z - d.z) < .23) return p.t; return 1e9; });
+const saugMit = (tl) => { const map = new Map(P.H.dreck.map((d, i) => [d, i])); return (x, z) => { const i = P.H.dreck.findIndex(d => d.x === x && d.z === z); const tc = DTC[i]; return cl((tc - tl) / .18); }; };
+const spurBis = (tl) => { const r = roboAt(tl); const pts = PSAMP.slice(0, r.i + 1).filter((_, k) => k % 3 === 0).map(p => [p.x, p.z]); pts.push([r.x, r.z]); return pts; };
+
+window.renderAt = function (t) {
+  T = t; o2.clearRect(0, 0, 1080, 1920); LATER.length = 0;
+  let flash = 0, rotv = 0, fade = 0, vig = .5, mono = 0, sep = 0; grade.uniforms.uFlashFarbe.value.setRGB(1, 1, 1);
+  const w = { dreck: 0 };
+  for (const f of ALLE) f.hide();
+  stimmung('wohnung');
+
+  if (t < S.s2) {
+    // HOOK: tiefe Kamerafahrt über den Boden zum Roboter + Preis
+    const u = sm(t / 1.7);
+    w.robo = { x: lerp(.9, .4, t / 1.8), z: .2, ry: -Math.PI / 2 - .3 };
+    const pos = bahn([V(2.4, .35, 1.9), V(1.6, .42, 1.3), V(1.05, .55, .95)], u);
+    kamera(pos, V(lerp(.9, .55, u), .08, .15), 48, .005, pos.distanceTo(V(.5, 0, .2)));
+    flash = (1 - ss(t / .2)) * .6;
+    D(() => { produktKarte(540, 330, 360, t * 2.5, -.05);
+      if (t > Wt(1) - .1) { zoomlinien(540, 900, t, 1); preisSchild(540, 640, .55, (t - Wt(1) + .1) * 3, '239,99 €', '#fff', '#2a2440', (t - Wt(2)) * 3); }
+      if (t > Wt(3) - .1) pop('100 €?!', 540, 1560, t, Wt(3) - .1, { px: 170, farbe: '#ffd23f', dauer: 3, steig: 0, wackel: true });
+      if (t > Wt(3) + .05) pop('UNBELIEVABLE!', 540, 840, t, Wt(3) + .05, { px: 120, farbe: '#ffd23f', dauer: S.s2 - Wt(3), steig: 0, wackel: true }); });
+  } else if (t < S.s3) {
+    // Krümel, Staub, Haare … jeden Tag
+    w.dreck = 1; const u = sm((t - S.s2) / (S.s3 - S.s2));
+    HELD.set(Wp(WH, .9, 0, -.9), V(-1, 0, .3), { armV: [2.6, -2.2], handV: 'fuenf', armH: [-2.6, 2.2], handH: 'fuenf', augen: 'zu', mund: { art: 'grimasse', auf: .4 }, brauen: .9, tilt: Math.sin(t * 3) * .05, schweiss: .4 });
+    const pos = bahn([V(-1.6, .28, 1.9), V(-.4, .45, 1.4), V(.75, 1.1, 1.5)], u);
+    kamera(pos, V(lerp(-.8, .9, u), lerp(.02, 1.15, u * u), lerp(.4, -.9, u)), 50, .006, lerp(1.2, 2.2, u));
+    flash = (1 - ss((t - S.s2) / .2)) * .5;
+    D(() => { const bis = Wt(8) - .1; pop('CRUMBS', 300, 330, t, Wt(4) - .05, { px: 100, farbe: '#e8b070', dauer: bis - Wt(4), steig: 0, rot: -.1 }); pop('DUST', 760, 470, t, Wt(5) - .05, { px: 100, farbe: '#d6d2c8', dauer: bis - Wt(5), steig: 0, rot: .1 }); pop('HAIR', 330, 610, t, Wt(7) - .05, { px: 100, farbe: '#c88a5a', dauer: bis - Wt(7) + .05, steig: 0, rot: -.06 });
+      if (t > Wt(8) - .1) stempelPop('EVERY DAY', 540, 300, t, Wt(8) - .1, { px: 110, dauer: S.s3 - Wt(8) + .2 }); });
+  } else if (t < S.s4) {
+    // alter Staubsauger: laut, schwer, Haare in der Bürste
+    w.dreck = 1; const u = (t - S.s3) / (S.s4 - S.s3), zieh = Math.sin(t * 5);
+    const haar = Wt(19) - .1;
+    HELD.set(Wp(WH, .2 + zieh * .08, 0, -.4), V(1, 0, .3), { armV: [.75 + zieh * .12, -.25], itemV: 'sauger', armH: [-.2, .3], augen: t > Wt(15) ? 'zu' : undefined, mund: { art: 'grimasse', auf: .3 + Math.abs(zieh) * .3 }, brauen: .9, lean: .12, schweiss: .8, tilt: Math.sin(t * 9) * .03 });
+    const sh = Math.sin(t * 70) * .006;
+    const pos = V(-1.3 + u * .3 + sh, 1.15, 1.6 - u * .2); kamera(pos, V(.3, .85, -.4), 50, .004, pos.distanceTo(V(.2, .9, -.4)));
+    flash = (1 - ss((t - S.s3) / .2)) * .5;
+    D(() => { const [hx, hy] = proj(kopfP(HELD));
+      if (t > Wt(15) - .1 && t < haar) { laermLinien(hx, hy, t, 1); pop('LOUD!', 300, 360, t, Wt(15) - .1, { px: 140, farbe: '#ff5a3a', dauer: haar - Wt(15), steig: 0, wackel: true }); }
+      if (t > Wt(16) - .1 && t < haar) pop('HEAVY!', 760, 520, t, Wt(16) - .1, { px: 120, farbe: '#d6d2c8', dauer: haar - Wt(16), steig: 0, wackel: true });
+      if (t > haar) { const k = ss((t - haar) / .25); o2.fillStyle = `rgba(0,0,0,${k * .45})`; o2.fillRect(0, 0, 1080, 1920);
+        o2.save(); o2.globalAlpha = k; o2.beginPath(); o2.arc(540, 640, 300 * backOut(t - haar, .25), 0, 7); o2.fillStyle = '#f6f2ea'; o2.fill(); o2.lineWidth = 14; o2.strokeStyle = OL; o2.stroke(); o2.clip(); buerste(540, 640, 1.15, true, 0); o2.restore();
+        if (t > Wt(22) - .1) stempelPop('STUCK!', 540, 1000, t, Wt(22) - .1, { px: 130, dauer: S.s4 - Wt(22) + .2 }); } });
+  } else if (t < S.s5) {
+    // Auf dem Sofa: gefunden
+    w.dreck = 1; const zoom = Wt(30) - .1, u = sm((t - S.s4) / (zoom - S.s4));
+    HELD.set(Wp(WH, -.3, 0, -3.25), V(1, 0, .3), { sitzAuf: SOFA, armV: [1.5, -1.7], itemV: 'handy', armH: [.35, -.2], look: [.3, -.2], augen: t > zoom - .2 ? 'gross' : undefined, mund: t > zoom - .2 ? { art: 'o', auf: .5 } : { smile: -.2 }, brauen: .3, halb: t > zoom - .2 ? 0 : .3 });
+    const pos = V(.6 - u * .4, 1.05, -1.1 - u * .5); kamera(pos, V(-.3, .95, -3.3), 46 - u * 6, .004, pos.distanceTo(V(-.3, 1, -3.3)));
+    flash = (1 - ss((t - S.s4) / .2)) * .5;
+    D(() => { const k = ss((t - zoom) / .35); if (k > 0) { o2.fillStyle = `rgba(0,0,0,${k * .5})`; o2.fillRect(0, 0, 1080, 1920);
+        handyRahmen(540, 880, lerp(.5, 1.0, k), k * 3, () => { if (PROD.complete) { const pw = 452, ph = pw * PROD.height / PROD.width; o2.drawImage(PROD, -226, -420, pw, ph); }
+          o2.textAlign = 'left'; o2.font = '900 40px Inter'; o2.fillStyle = OL; o2.fillText('Roborock Q7 M5', -196, 40); o2.font = '700 28px Inter'; o2.fillStyle = '#555'; o2.fillText('Robot vacuum + mop', -196, 84); o2.fillText('10,000 Pa suction', -196, 122);
+          o2.beginPath(); o2.roundRect(-196, 260, 392, 84, 42); o2.fillStyle = '#ff2d55'; o2.fill(); o2.font = '900 38px Inter'; o2.textAlign = 'center'; o2.fillStyle = '#fff'; o2.fillText('SHOP NOW', 0, 314); });
+        if (t > Wt(29) - .1 && t < zoom) pop('FOUND IT!', 540, 300, t, Wt(29) - .1, { px: 110, farbe: '#ffd23f', dauer: 2, steig: 0 }); }
+      else if (t > Wt(29) - .1) pop('FOUND IT!', 540, 300, t, Wt(29) - .1, { px: 110, farbe: '#ffd23f', dauer: 2, steig: 0 }); });
+  } else if (t < S.s7) {
+    // Roboter saugt + wischt: tiefe Verfolgerkamera
+    w.dreck = 1; const tl = (t - S.s5) * 1.0; const r = roboAt(tl);
+    w.robo = { x: r.x, z: r.z, ry: r.ry }; w.saug = saugMit(tl); w.spur = spurBis(tl);
+    const seite = t < S.s6;
+    const pos = seite ? V(r.x - .2, .42, r.z + 1.25) : V(r.x + (r.ry > 0 ? -1.1 : 1.1), .55, r.z + .9);
+    kamera(pos, V(r.x, .05, r.z), 50, .006, pos.distanceTo(V(r.x, 0, r.z)));
+    flash = (1 - ss((t - S.s5) / .2)) * .6 + (seite ? 0 : (1 - ss((t - S.s6) / .2)) * .4);
+    D(() => { if (seite) { badge('10,000 Pa SUCTION', 540, 290, t, Wt(36) - .1, '#fff', OL, 64); if (t > Wt(43) - .1) pop('PICKS UP EVERYTHING', 540, 440, t, Wt(43) - .1, { px: 80, farbe: '#5ad0ff', dauer: S.s6 - Wt(43) + .1, steig: 0 }); speedlines(t, .25); }
+      else { badge('VACUUM', 540, 290, t, Wt(47) - .1, '#fff', OL, 72); badge('+ MOP', 540, 420, t, Wt(49) - .1, '#5ad0ff', OL, 72); if (t > Wt(53) - .1) pop('IN ONE GO', 540, 560, t, Wt(53) - .1, { px: 100, farbe: '#ffd23f', dauer: S.s7 - Wt(53) + .1, steig: 0 }); } });
+  } else if (t < S.s8) {
+    // Studio: Anti-Tangle
+    stimmung('studio');
+    const u = (t - S.s7) / (S.s8 - S.s7), a = lerp(-.5, .4, sm(u)), r = lerp(3.6, 3.1, sm(u));
+    const pos = V(SD.x + Math.sin(a) * r, lerp(2.0, 1.7, u), SD.z + Math.cos(a) * r); kamera(pos, V(SD.x, .45, SD.z), 44, .003, r);
+    w.studioRot = t * .7;
+    flash = (1 - ss((t - S.s7) / .25)) * .7;
+    D(() => { badge('DOUBLE ANTI-TANGLE', 540, 280, t, Wt(58) - .1, '#fff', OL, 62);
+      if (t > Wt(61) - .1) { const k = ss((t - Wt(61) + .1) / .3); o2.save(); o2.globalAlpha = k;
+        buerste(300, 1520, .62, true, 0); zeichen(300, 1430, false, .8); buerste(780, 1520, .62, false, t); zeichen(780, 1430, true, .8);
+        o2.font = '900 46px Inter'; o2.textAlign = 'center'; o2.lineWidth = 12; o2.strokeStyle = OL; o2.fillStyle = '#fff'; o2.strokeText('OLD', 300, 1640); o2.fillText('OLD', 300, 1640); o2.strokeText('Q7 M5', 780, 1640); o2.fillText('Q7 M5', 780, 1640); o2.restore(); }
+      if (t > Wt(63) - .1) pop('NO MORE TANGLES', 540, 420, t, Wt(63) - .1, { px: 84, farbe: '#5ad0ff', dauer: S.s8 - Wt(63) + .1, steig: 0 }); });
+  } else if (t < S.s9) {
+    // Laser-Scan von oben + App
+    const app = Wt(75) - .1, u = sm((t - S.s8) / (S.s9 - S.s8));
+    w.robo = { x: -.2, z: -.3, ry: t * .3, laser: true, ring: .5 + Math.sin(t * 6) * .3, fahrt: false }; w.spur = null;
+    const pos = V(.2 + u * .3, 2.9 - u * .3, 1.4 - u * .3); kamera(pos, V(-.2, 0, .1), 55, .002, pos.distanceTo(V(-.2, 0, -.3)));
+    flash = (1 - ss((t - S.s8) / .2)) * .5;
+    D(() => { const [rx, ry] = proj(V(-.2, .1, -.3)); o2.save(); for (let i = 0; i < 3; i++) { const ph = ((t * .8 + i / 3) % 1); o2.globalAlpha = (1 - ph) * .7; o2.beginPath(); o2.ellipse(rx, ry, 60 + ph * 600, (60 + ph * 600) * .75, 0, 0, 7); o2.lineWidth = 8; o2.strokeStyle = '#ff3040'; o2.stroke(); } o2.restore();
+      badge('LASER NAVIGATION', 540, 280, t, Wt(74) - .1, '#fff', OL, 62);
+      if (t > app) { const k = ss((t - app) / .3); handyRahmen(770, 1010, lerp(.35, .55, k), k * 3, () => appKarte(t, cl((t - app) / 1.2))); badge('APP CONTROL', 540, 420, t, Wt(77) - .1, '#ffd23f', OL, 66); } });
+  } else if (t < S.s10) {
+    // Normalpreis
+    w.dreck = 0;
+    HELD.set(Wp(WH, -.3, 0, -3.25), V(1, 0, .3), { sitzAuf: SOFA, armV: [1.5, -1.7], itemV: 'handy', armH: [1.9, -2.3], handH: 'faust', look: [.3, -.1], mund: { smile: -.3 }, brauen: .5, tilt: .06 });
+    const u = sm((t - S.s9) / (S.s10 - S.s9));
+    const pos = V(.5, 1.1, -1.3 - u * .2); kamera(pos, V(-.3, .95, -3.3), 44, .004, 2.2);
+    flash = (1 - ss((t - S.s9) / .2)) * .5;
+    D(() => { o2.fillStyle = 'rgba(0,0,0,.3)'; o2.fillRect(0, 0, 1080, 1920);
+      if (t > Wt(82) - .1) box2('NORMAL PRICE', ss((t - Wt(82) + .1) / .2), 540, 300, '#2a2440', 76, '#fff');
+      preisSchild(540, 560, .75, (t - Wt(86) + .1) * 3, '239,99 €'); });
+  } else if (t < S.s11) {
+    // DER RABATT
+    const dropT = Wt(100) - .1, k = ss((t - dropT) / .2), prz = Wt(109) - .1;
+    HELD.set(Wp(WH, .6, 0, -1.0), V(-1, 0, .3), { armV: k > .5 ? [2.7, -.4] : [1.5, -1.7], itemV: k > .5 ? undefined : 'handy', armH: k > .5 ? [-2.7, .4] : [.35, -.2], handV: 'fuenf', handH: 'fuenf', augen: k > .5 ? 'gross' : undefined, mund: k > .5 ? { art: 'o', auf: .95 } : { smile: .1 }, brauen: -.3, brauenHoch: k * 14, lean: -k * .1, tilt: Math.sin(t * 8) * .04 * k });
+    const u = sm((t - S.s10) / (S.s11 - S.s10));
+    const pos = V(1.8 - k * .3, 1.25, 1.3 - k * .3); kamera(pos, V(.6, 1.05, -1.0), 50 - k * 6, .004, pos.distanceTo(V(.6, 1, -1)));
+    flash = (1 - ss((t - S.s10) / .2)) * .5 + puls(t, dropT, .12) * .6 + puls(t, prz, .1) * .4;
+    D(() => { if (t > dropT) { zoomlinien(540, 900, t, 1, '#ffd23f'); euroRegen(t, dropT, .95); }
+      box2('TIKTOK SHOP DISCOUNTS', ss((t - Wt(93) + .1) / .2), 540, 250, '#ff2d55', 66, '#fff');
+      preisSchild(540, 470, .6, (t - S.s10) * 3, '239,99 €', '#fff', '#2a2440', (t - dropT + .4) * 3);
+      if (t > dropT) { pop('AS LOW AS', 540, 650, t, dropT, { px: 70, farbe: '#fff', dauer: 9, steig: 0 }); pop('100 €', 540, 790, t, dropT, { px: 230, farbe: '#ffd23f', dauer: 9, steig: 0, wackel: t < dropT + .4 }); }
+      if (t > prz) stempelPop('OVER 50% OFF', 540, 1010, t, prz, { px: 110, dauer: 9, farbe: '#ff2d55' }); });
+  } else if (t < S.s12) {
+    // Chillen auf dem Sofa, Roboter putzt
+    w.dreck = 0; const rx = lerp(1.6, -1.9, (t - S.s11) / (S.s12 - S.s11));
+    w.robo = { x: rx, z: -.75, ry: -Math.PI / 2 }; w.spur = [[1.9, -.75], [rx, -.75]];
+    HELD.set(Wp(WH, -.3, 0, -3.25), V(1, 0, .3), { sitzAuf: SOFA, armV: [1.4, -1.5], itemV: 'popcorn', armH: [-2.4, -1.0], augen: 'zu', mund: { art: 'grinsen' }, tilt: -.08 + Math.sin(t * 1.5) * .02, lean: -.06 });
+    const u = sm((t - S.s11) / (S.s12 - S.s11));
+    const pos = V(1.4 - u * .5, 1.0, .9 - u * .2); kamera(pos, V(-.2, .55, -2.4), 50, .003, pos.distanceTo(V(-.3, .7, -3)));
+    flash = (1 - ss((t - S.s11) / .2)) * .5;
+    D(() => { pop('CHILL MODE', 540, 300, t, Wt(115) - .1, { px: 120, farbe: '#5ad0ff', dauer: 3, steig: 0 }); herz(820, 520, .6, t, Wt(121) - .1, 1.4, true); });
+  } else {
+    // CTA: Studio, Held neben dem Roboter
+    stimmung('studio');
+    const u = (t - S.s12) / (S.END - S.s12);
+    HELD.set(Wp(SD, -1.05, 0, .7), V(1, 0, .2), { armV: [1.2, -1.5], handV: 'thumb', armH: [-.3, .2], mund: { art: 'grinsen' }, look: [0, 0], tilt: Math.sin(t * 2) * .03 });
+    w.studioRot = t * .6;
+    const pos = V(SD.x + lerp(-.5, -.6, sm(u)), lerp(1.5, 1.45, u), SD.z + lerp(4.0, 3.6, sm(u))); kamera(pos, V(SD.x - .45, .95, SD.z + .2), 58, .002, 3.4);
+    flash = (1 - ss((t - S.s12) / .25)) * .6;
+    D(() => { box2('TIKTOK SHOP DEALS', ss((t - Wt(124) + .1) / .2), 540, 260, '#ff2d55', 74, '#fff');
+      stempelPop('-50%+', 860, 520, t, Wt(127) - .1, { px: 100, dauer: 9, farbe: '#ffd23f', rot: .18 });
+      if (t > Wt(130) - .1) { pop('TAP THE LINK', 540, 1500, t, Wt(130) - .1, { px: 100, farbe: '#fff', dauer: S.END - Wt(130) + .1, steig: 0 }); pfeilRunter(540, 1690, t, (t - Wt(130)) * 4); } });
+    fade = ss((t - (S.END - .45)) / .4);
+  }
+
+  P.animWelt(t, w);
+  for (const f of ALLE) if (f.pend) { f._set(...f.pend); f.pend = null; }
+  const fokus = cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(5));
+  { const z = SDIR.clone().negate(), x = new THREE.Vector3(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x);
+    const tx = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+    const a = Math.round(fokus.dot(x) / tx) * tx, b = Math.round(fokus.dot(y) / tx) * tx, c = fokus.dot(z);
+    fokus.copy(x.multiplyScalar(a)).add(y.multiplyScalar(b)).add(z.multiplyScalar(c)); }
+  sun.target.position.copy(fokus); sun.position.copy(fokus).addScaledVector(SDIR, 60); sun.target.updateMatrixWorld();
+  grade.uniforms.uT.value = t; grade.uniforms.uFlash.value = Math.min(1, flash); grade.uniforms.uRot.value = rotv; grade.uniforms.uFade.value = fade; grade.uniforms.uVig.value = vig; grade.uniforms.uSepia.value = sep; grade.uniforms.uMono.value = mono;
+  composer.render();
+  for (const f of LATER) f();
+  untertitel(t);
+};
+
+function puls(t, t0, d = .35) { return ss((t - t0) / .08) * (1 - ss((t - t0 - d) / .15)); }
+await document.fonts.load('900 100px Inter');
+await new Promise(r => PROD.complete ? r() : PROD.onload = r);
+window.renderAt(0);
+window.ready = true;
+</script></body></html>
