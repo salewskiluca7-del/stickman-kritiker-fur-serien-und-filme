@@ -6,6 +6,7 @@ Quellcode für animierte 9:16-Kurzvideos mit Strichmännchen: Film- und Serienkr
 
 - `video/<projekt>/` – ein Ordner pro Video. Die Kritiker-Serie: `kritiker` (Figur), `cube` (9/10), `doomsday` (6/10), `longwalk` (Buch und Film, 7/10), `dunepart3` (8/10), `from9` (9/10). Neueste Werbung: `ahead`.
 - `stimme/` – Skripte für die frühere deutsche Erzählstimme, ohne Aufnahmen.
+- `stimme/en/` – aktuelle englische Stimme (Kokoro). Spricht jeden Satz einzeln in 5 Varianten, hört sie mit Whisper ab, nimmt die beste und setzt feste Pausen. Eigene Pausen je Satz stehen in `pausen.json`, Aussprachen in `sprech.json`.
 
 Die neueren Projekte enthalten:
 
@@ -27,7 +28,7 @@ Nötig sind Node mit Playwright/Chromium, ffmpeg und Python. `./einrichten.sh` i
 ## Ein Video bauen
 
     cd video/ahead
-    python3 bauText.py && ./stimme.sh 1.14     # Stimme und Wortzeiten
+    ../../stimme/en/sprich.sh 1.22            # Stimme Satz für Satz, geprüft, mit Wortzeiten
     python3 zus.py && python3 bau.py           # Welt und Szenen zusammensetzen
     python3 bauSfx.py && /home/user/tts-env/bin/python sfx.py stimme_final.wav mix.wav
     ./film.sh 64.11 ahead_werbung.mp4          # Dauer in Sekunden, Ausgabedatei
