@@ -4,7 +4,7 @@ Quellcode für animierte 9:16-Kurzvideos mit Strichmännchen: Film- und Serienkr
 
 ## Aufbau
 
-- `video/<projekt>/` – ein Ordner pro Video. Die Kritiker-Serie: `kritiker` (Figur), `cube` (9/10), `doomsday` (6/10), `longwalk` (Buch und Film, 7/10), `dunepart3` (8/10), `from9` (9/10). Neueste Werbung: `ahead`.
+- `video/<projekt>/` – ein Ordner pro Video. Die Kritiker-Serie: `kritiker` (Figur), `cube` (9/10), `doomsday` (6/10), `longwalk` (Buch und Film, 7/10), `dunepart3` (8/10), `from9` (9/10), `severance` (7/10). Neueste Werbung: `ahead`.
 - `stimme/` – Skripte für die frühere deutsche Erzählstimme, ohne Aufnahmen.
 - `stimme/en/` – aktuelle englische Stimme (Kokoro). Spricht jeden Satz einzeln in 5 Varianten, hört sie mit Whisper ab, nimmt die beste und setzt feste Pausen. Eigene Pausen je Satz stehen in `pausen.json`, Aussprachen in `sprech.json`.
 
