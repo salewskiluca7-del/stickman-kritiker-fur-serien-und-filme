@@ -3,8 +3,8 @@ import json, re, os, glob, difflib, subprocess, sys, numpy as np, soundfile as s
 from faster_whisper import WhisperModel
 from hoeren import hoeren
 SR = 24000; L = sorted((s for f in glob.glob('saetze/liste*.json') for s in json.load(open(f))), key=lambda s: s['nr']); N = {}; [N.update(json.load(open(f))) for f in glob.glob('saetze/note*.json')]
-PAUSE = {'.': .21, '?': .27, '!': .23}; ABS = .36; EXTRA = dict(json.load(open('pausen.json'))) if os.path.exists('pausen.json') else {}
-M = WhisperModel('medium', device='cpu', compute_type='int8', cpu_threads=4); norm = lambda s: re.sub(r'[^a-z0-9]', '', s.lower())
+PAUSE = {'.': .21, '?': .27, '!': .23}; ABS = .3; EXTRA = dict(json.load(open('pausen.json'))) if os.path.exists('pausen.json') else {}
+M = WhisperModel('medium', device='cpu', compute_type='int8', cpu_threads=4); ZAHL = dict(zip('1 2 3 4 5 6 7 8 9 10'.split(), 'one two three four five six seven eight nine ten'.split())); norm = lambda s: (lambda q: ZAHL.get(q, q))(re.sub(r'[^a-z0-9]', '', s.lower()))
 teile, W, t, rms, warn = [], [], 0, [], []
 for i, s in enumerate(L):
     d = {f: len(np.load(f)) / SR for f in s['var']}; med = np.median(list(d.values()))

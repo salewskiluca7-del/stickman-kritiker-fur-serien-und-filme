@@ -1,8 +1,8 @@
 {0}I've driven out of this town {1}five times today. {2}And I'm still in it. {3}This is From.
 {4}There is one road. {5}You drive out, {6}and it brings you {7}right back in. {8}Same diner. {9}Same people. {10}Same dead tree.
-{11}And that's the nice part. {12}Because at night, {13}they come out of the woods. {14}They look like people. {15}They never run. {16}They just walk. And smile. {17}And they ask you, very politely, {18}to open the window. {19}I'm not opening {20}the window.
-{21}The only thing keeping them out {22}is a stone on a string. {23}So my whole life now {24}depends on a necklace.
-{25}And this is why I love it. {26}You don't just watch this show. {27}You become a detective. {28}Why do the lamps work {29}without any power? {30}Why does that tree {31}lead somewhere else? {32}And who is the man {33}in the yellow suit? {34}Not me.
-{35}But every time I get one answer, {36}three new questions {37}move in with me.
-{38}So, my score? {39}Nine out of ten. {40}Watch it. {41}Just not alone. {42}Why not a ten? {43}Because there's one season left, {44}and I still don't know {45}what this place is. {46}If the ending works, {47}it gets the ten. {48}If it doesn't, {49}I walked in circles {50}for five seasons.
+{11}And that's the nice part. {12}Because at night, {13}they come out of the woods. {14}They look like people. {15}They never run. {16}They just walk. And smile. {17}And they ask, very politely, {18}to open the window. {19}I'm not opening {20}the window.
+{21}The only thing keeping them out {22}is a stone on a string. {23}So my life now {24}depends on a necklace.
+{25}This is why I love it. {26}You don't just watch this show. {27}You become a detective. {28}Why do the lamps work {29}without any power? {30}Why does that tree {31}lead somewhere else? {32}And who's the man {33}in the yellow suit? {34}Not me.
+{35}But for every answer, {36}three new questions {37}move in with me.
+{38}So, my score? {39}Nine out of ten. {40}Watch it. {41}Just not alone. {42}Why not a ten? {43}There's one season left, {44}and I still don't know {45}what this place is. {46}If the ending works, {47}it gets the ten. {48}If it doesn't, {49}I walked in circles {50}for five seasons.
 {51}Okay. {52}This time I'm getting out. {53}Oh, look. {54}A town.
