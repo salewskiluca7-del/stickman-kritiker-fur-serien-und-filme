@@ -1,0 +1,27 @@
+s=open('../laufrad/sfx.py').read().replace('[-1][2] + 1.6;','[-1][2] + 1.25;',1); i=s.index('marimba(0, K(2)'); j=s.index('# ---------------- Mischung')
+a=open('../doom4/bauSfx.py').read(); neu=a[a.index("def st(i"):a.index("marimba(0, W(4)")]
+neu+=r'''
+def bruell(t0, d, db):  # tiefes Hai-/Monstergrollen
+    n = int(d * SR); q = np.arange(n) / SR; add(lp(saw(62 + 9 * np.sin(2 * np.pi * 5 * q), d) + .8 * noise(d), 520) * (1 + .6 * tone(19, d)) * env(n, .12, d * .4), t0, db)
+def ticken(a, b, db=-22, dt=.12):
+    for k in range(int((b - a) / dt)): klick(a + k * dt, db)
+EZ = DUR - 1.25
+def stich(t0, db=-6): whoosh(t0 - .12, .3, db - 6); klirr(t0, db - 6); thud(t0, db); boom(t0, db - 5, 1.2)
+def luke(t0, db=-13): stempel(t0, db); whoosh(t0, .4, db - 3); klirr(t0 + .3, db - 9)
+marimba(.05, W(1), 140, -13, G3); marimba(W(2), W(3), 120, -14, G3); marimba(W(4), W(5), 120, -14, G3); marimba(W(7), W(8), 138, -13, G3); marimba(W(8), W(9), 92, -17, G2); marimba(W(9), W(11), 132, -14, G3); spann(W(5), W(7), -18, 36, 90); spann(W(11), W(14), -15, 34, 116); drohn(W(14), W(16), -23, 44); marimba(W(16), W(18), 108, -15, G3); marimba(W(18), W(20), 124, -15, G3); spann(W(20), W(22), -15, 38, 140); spann(W(22), W(23), -15, 40, 146); marimba(W(23), W(26), 144, -14, G3); marimba(W(26), W(28), 104, -17, G2); spann(W(28), W(29), -17, 33, 96); marimba(W(29), W(31), 138, -14, G3); marimba(W(31), W(33), 126, -15, G3); drohn(W(33), W(34) + .2, -21, 41); drohn(W(34), W(35), -20, 38); marimba(W(35), W(36), 92, -17, G2); spann(W(36), EZ - .5, -17, 36, 100)
+menge(.05, W(1), -21); bruell(.12, .8, -14); pop(.06, -16, 400, 900); funkel(.5, -17); whoosh(W(1) + .02, .36, -11); thud(W(1) + .41, -7); boom(W(1) + .41, -11, 1.0); quietsch(W(1) + .75, W(1) + .95, -20)
+pop(W(2) + .15, -16, 400, 900); funkel(W(2) + .3, -17); [quietsch(W(2) + .7 + .25 * k, W(2) + .8 + .25 * k, -24) for k in range(3)]; riser(W(3), .55, -18); stich(W(3) + .55, -15); [zisch(W(3) + .7 + .5 * k, -19, .4) for k in range(2)]; zap(W(4) + .45, -13); boom(W(4) + .46, -13, .8); quietsch(W(4) + .9, W(4) + 1.05, -18)
+schritte(W(5), W(5) + 1.0, -20, .3); knistern(W(5) + .1, 1.4, -25); zischel(W(6) + .15, -16); zischel(W(6) + .5, -16); quietsch(W(6) + .85, W(6) + 1.0, -19); [quietsch(W(7) + .1 + .22 * k, W(7) + .22 + .22 * k, -19) for k in range(5)]; lacher(W(7) + .2, -21, 480, 4); pop(W(7) + .95, -17, 300, 800)
+ticken(W(8), W(9) - .1, -20, .25); [tap(W(8) + .1 + .175 * k, -22) for k in range(6)]; pop(W(9) + .25, -14, 300, 700); pop(W(9) + .55, -13, 200, 600); muh(W(9) + .75, -16); funkel(W(9) + .6, -17); lacher(W(10) + .3, -23, 420, 5); pling(W(10) + .5, 880, -20); pling(W(10) + .9, 1175, -21)
+riser(W(11), .75, -17); boom(W(11) + .75, -12, 1.4); [wabbel(W(11) + .85 + .4 * k, -19) for k in range(3)]; herz(W(12) + .2, -17); [zap(W(12) + .29 * k, -23, .12) for k in range(1, 5)]; stich(W(13) + .05, -13); bruell(W(13) + .2, 1.0, -13); [tropf(W(14) + .5 + .5 * k, -22) for k in range(2)]; quietsch(W(14) + 1.2, W(14) + 1.35, -26)
+funkel(W(15) + .1, -18); sang(W(15) + .2, [69, 72, 76, 74], -26, .45); schritte(W(16), W(16) + 1.2, -21, .3); glocke(W(16) + .2, -20); [klick(W(17) + .05 + .05 * k, -24) for k in range(7)]; pop(W(17) + .37, -14, 300, 1000); quietsch(W(17) + .42, W(17) + .7, -16); [quietsch(W(17) + .9 + .12 * k, W(17) + .96 + .12 * k, -24) for k in range(4)]
+whoosh(W(18), .8, -17); [klick(W(18) + .1 + .09 * k, -21) for k in range(10)]; thud(W(18) + .95, -13); stempel(W(19) + .1, -15)
+bruell(W(20) + .05, .7, -15); whoosh(W(20) + .68, .2, -12); klirr(W(20) + .85, -10); klirr(W(20) + 1.35, -17); quietsch(W(20) + 1.2, W(20) + 1.35, -18); whoosh(W(21) + .35, .25, -12); pop(W(21) + .6, -11, 600, 150); quietsch(W(21) + .7, W(21) + .95, -17); platsch(W(21) + 1.25, -17); pop(W(22) + .28, -12, 300, 900); pop(W(22) + .42, -12, 400, 1100); zischel(W(22) + .6, -17)
+muh(W(23) + .15, -17); welle(W(23) + .4, W(24) - .1, -13, 1); platsch(W(23) + .75, -13); muh(W(23) + 1.3, -18); muh(W(23) + 1.75, -20); schritte(W(24), W(24) + 1.0, -14, .28); [quietsch(W(24) + .15 + .16 * k, W(24) + .22 + .16 * k, -23) for k in range(6)]; whoosh(W(25) - .02, .5, -13); quietsch(W(25) + .05, W(25) + .35, -17); thud(W(25) + .5, -9); klirr(W(25) + .52, -16); [klick(W(25) + .7 + .1 * k, -24) for k in range(6)]
+tap(W(26) + .1, -17); tap(W(26) + .3, -17); [tap(W(26) + .9 + .2 * k, -21) for k in range(2)]; pop(W(27) - .02, -14, 300, 900); kasse(W(27) + .68, -14); quietsch(W(27) + .8, W(27) + .95, -20)
+drohn(W(28), W(29), -17, 46); schritte(W(28), W(28) + 1.4, -16, .32); welle(W(28), W(29), -23, 1); schritte(W(29), W(29) + 1.3, -18, .14); bruell(W(29) + .3, .5, -18); funkel(W(29) + 1.4, -20)
+[pling(W(30) - .1 + .0625 * k, 600 + 55 * k, -21) for k in range(12)]; [klick(W(31) - .05 + .062 * k, -20) for k in range(12)]; glocke(W(31) + .7, -17); klirr(W(32) + .45, -12); thud(W(32) + .5, -13); menge(W(32) + .5, W(33) - .2, -20); funkel(W(32) + .55, -15); knistern(W(32) + .5, .4, -21)
+whoosh(W(33) + .1, .5, -25); tropf(W(33) + 1.2, -22); glocke(W(34) + .1, -20); lacher(W(34) + .8, -24, 340, 4); [tap(W(35) + .05 + .15 * k, -17) for k in range(8)]; pling(W(35) + 1.35, 1047, -18)
+[pling(EZ - .75 + .09 * k, f, -15) for k, f in enumerate((440, 554, 659, 880))]; whoosh(EZ - .5, .5, -10); boom(EZ - .02, -8, 1.3); donner(EZ + .02, -14, 1.2); lacher(EZ + .3, -14, 380, 5); funkel(EZ + .1, -14)
+'''
+open('sfx.py','w').write((s[:i]+neu+s[j:]).replace('(mix * .8 +','(mix * .62 +'))
