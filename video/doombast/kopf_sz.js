@@ -1,0 +1,9 @@
+const E1 = V(1, 0, 0), IM = W.IMP, E2 = IM.clone().cross(E1).normalize(), QP = (r, x = 0, y = 0) => IM.clone().multiplyScalar(r).addScaledVector(E1, x).addScaledVector(E2, y), qa = (r, x, y) => QP(r, x, y).toArray();
+const HX = '#', rc = v => '#' + W.ramp(v).getHexString();
+// Handposition einer Figur (Blick nach +z)
+const hand = (p, h, a, f = 0) => V(p.x + (f ? -1 : 1) * (112 + a[0]) / 1000 * h, p.y + (590 - a[1]) / 1000 * h, p.z + .15);
+const kugel = (p, r, v = .55, n = 26) => (s, g, t) => { for (let i = 0; i < 46; i++) { const a = hs(i) * 6.28 + t * 5, b = hs(i + 9) * 3 - 1.5, q = r * .8 * Math.sqrt(hs(i + 3)); g(V(p.x + Math.cos(a) * Math.cos(b) * q, p.y + Math.sin(b) * q, p.z + Math.sin(a) * Math.cos(b) * q), r * .3, i + t * 6, rc(.8 + .2 * hs(i + 2)), 1); } for (let i = 0; i < n; i++) { const a = hs(i) * 6.28 + t * (2 + 3 * hs(i + 5)), b = hs(i + 9) * 3 - 1.5, q = r * (1.25 + .7 * hs(i + 3)); g(V(p.x + Math.cos(a) * Math.cos(b) * q, p.y + Math.sin(b) * q, p.z + Math.sin(a) * Math.cos(b) * q), r * .2, i, rc(v * hs(i + 2) + .15)); } };
+const aura = (p, h, n = 34) => (s, g, t) => { for (let i = 0; i < n; i++) { const q = (t * (.6 + .6 * hs(i)) + hs(i + 3)) % 1, a = (i % 2 ? -1 : 1) * (.36 + .16 * hs(i + 7)); g(V(p.x + a * h, p.y + q * h * 1.1, p.z - .25), .045 * h * .4 * Math.sin(q * PI) + .01, i, rc(.15 + .8 * q), 1.8); } };
+const schweif = (pf, t, n = 50, dt = .02, r = .3, y = .1) => (s, g) => { for (let i = 3; i < n * 2; i++) { const p = pf(t - i * dt * .5), k = 1 - i / n / 2; g(V(p.x + (hs(i) - .5) * r * 1.6, p.y + y - .2 + (hs(i + 5) - .5) * r, p.z - .1 + (hs(i + 9) - .5) * r * 1.6), r * .3 * k + .008, i, rc(.05 + .75 * k * hs(i + 2))); } };
+const DM = (o = {}) => ({ auge: '#ff5af0', ...o });
+const reit = (w, art, p, h, o = {}, ry = 0, rz = 0) => { w.brett = [p, ry, rz]; fig(art, p.x, p.y + .12, p.z, { breit: 1.3, ...o }, h); };
