@@ -4,7 +4,7 @@ Quellcode für animierte 9:16-Kurzvideos mit Strichmännchen: Film- und Serienkr
 
 ## Aufbau
 
-- `video/<projekt>/` – ein Ordner pro Video. Die Kritiker-Serie: `kritiker` (Figur), `cube` (9/10), `doomsday` (6/10), `longwalk` (Buch und Film, 7/10), `dunepart3` (8/10), `from9` (9/10), `severance` (7/10), `potter` (noch ohne Wertung). Doom-Geschichten: `doom6` („Unthinkable“), `doom7` (Mädchen mit Eichhörnchen), zuletzt `doomiron` (Doom wird Iron Man), `doomcamelot` (mit Iron Man im Mittelalter) und `doombast` (die Panthergöttin). Harry-Potter-Geschichten: `neville` (zweiter Auserwählter), `neville2` (Kaugummipapiere). Weitere Geschichten: `hercules` (die Strafe der Hera), `loki` (der kaputte Thron), `wanda` (drei Worte). Neueste Werbung: `ahead`.
+- `video/<projekt>/` – ein Ordner pro Video. Die Kritiker-Serie: `kritiker` (Figur), `cube` (9/10), `doomsday` (6/10), `longwalk` (Buch und Film, 7/10), `dunepart3` (8/10), `from9` (9/10), `severance` (7/10), `potter` (noch ohne Wertung). Doom-Geschichten: `doom6` („Unthinkable“), `doom7` (Mädchen mit Eichhörnchen), zuletzt `doomiron` (Doom wird Iron Man), `doomcamelot` (mit Iron Man im Mittelalter) und `doombast` (die Panthergöttin). Harry-Potter-Geschichten: `neville` (zweiter Auserwählter), `neville2` (Kaugummipapiere). Weitere Geschichten: `hercules` (die Strafe der Hera), `loki` (der kaputte Thron), `wanda` (drei Worte). Neueste Werbung: `ahead`. Zweiter Stil (echte 3D-Vinylfiguren, mit Blender gerechnet): `marspizza` (die Pizza auf dem falschen Planeten).
 - `stimme/` – Skripte für die frühere deutsche Erzählstimme, ohne Aufnahmen.
 - `stimme/en/` – aktuelle englische Stimme (Kokoro). Spricht jeden Satz einzeln in 5 Varianten, hört sie mit Whisper ab, nimmt die beste und setzt feste Pausen. Eigene Pausen je Satz stehen in `pausen.json`, Aussprachen in `sprech.json`.
 
@@ -32,6 +32,14 @@ Nötig sind Node mit Playwright/Chromium, ffmpeg und Python. `./einrichten.sh` i
     python3 zus.py && python3 bau.py           # Welt und Szenen zusammensetzen
     python3 bauSfx.py && /home/user/tts-env/bin/python sfx.py stimme_final.wav mix.wav
     ./film.sh 64.11 ahead_werbung.mp4          # Dauer in Sekunden, Ausgabedatei
+
+## Blender-Stil (`video/marspizza`)
+
+Braucht Python 3.13 mit `bpy==5.2.6`, `pillow`, `fonttools`, `brotli` (etwa 1 GB) und die freien Schriften Fredoka und Luckiest Guy als `fredoka.ttf` und `lucky.ttf` in `/dev/shm/fonts` (npm: `@fontsource/fredoka`, `@fontsource/luckiest-guy`, von woff2 nach ttf umgewandelt).
+
+- `kit.py` Formen, Material, Figur mit Gelenken; `leute.py` Besetzung; `welt.py` Kulissen und Licht; `szenen.py` alle Einstellungen
+- `./v.sh "0 5 12" ".2,.8" 33 va 6` Vorschau, `python rend.py film alle 1` (viermal parallel starten) rechnet die Bilder, `./fertig.sh ausgabe.mp4` setzt Untertitel (`ueber.py`) und Ton zusammen
+- Rechenzeit: ungefähr 2 Stunden pro Minute Video auf 4 Kernen
 
 ## Nicht enthalten
 

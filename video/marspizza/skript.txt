@@ -1,0 +1,21 @@
+{0}You're so freaking sleepy {1}that you deliver one pizza {2}to the wrong planet.
+{3}The boss goes: {4}thirty minutes, or it's free!
+{5}You look at the address. {6}Twelve, Mars Street.
+{7}You go straight. {8}One big gate.
+{9}Four people in white suits get in. {10}You get in.
+{11}One lady counts. {12}Three! {13}Two! {14}One!
+{15}Boom! {16}Wow. Fast elevator!
+{17}You wake up. {18}The hat floats. {19}The pizza floats. {20}You go: {21}best nap ever!
+{22}The door opens. {23}Everything is red. {24}Nice beach! {25}No water.
+{26}You ring one rock. {27}Ding dong!
+{28}Five thousand aliens come out. {29}Nobody blinks. {30}And in the middle, {31}the king.
+{32}You go: {33}twelve ninety-nine, please!
+{34}The king takes one bite. {35}Everybody lights up!
+{36}They build you one statue.
+{37}You go: {38}this street is so nice!
+{39}The king points up. {40}One tiny blue dot.
+{41}You look at the address. {42}Mars. {43}Street.
+{44}Oh no! {45}Freaking! {46}Mars!
+{47}The king goes: {48}ten thousand more, please!
+{49}And on Mars Street, {50}one old man looks at the clock. {51}Seven months late. {52}Free pizza!
+{53}And you? {54}You're so freaking promoted!
