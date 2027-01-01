@@ -76,8 +76,8 @@ def stern(par, loc, s_=.1):
     g = leer(par, loc); [ball(mat('#ffffff', emit=9), g, (0, 0, 0), sc, seg=12) for sc in ((s_, .006, .012), (.012, .006, s_))]; return g
 @shot(W(7), W(8))
 def traum4():
-    traum(); n = L.nett(); s_ = stern(n.kk, (.06, -.49, -.16))
-    def f(t, k): q = clamp(sin((t - .25) * 4.5)); n.pose(t, (0, .2, .1), 0, kopf=(0, -2, 6), smile=1.3, auf=.95, mb=1.5, lid=.3, braue=(.5, 0)); s_.scale = (max(.001, 1.5 * q),) * 3; s_.rotation_euler = (0, t * 2, 0); fahrt(ez(t, -.2, .9), ((0, -1.7, 1.3), (0, .2, 1.35), 26, -4), ((0, -1.15, 1.25), (0, .2, 1.28), 26, 3))
+    traum(); n = L.nett(); s_ = stern(n.kk, (.1, -.5, -.15)); P_ = [(x * .2, n.vorn(x * .2, -.215 + .09 * x * x), -.215 + .09 * x * x) for x in (-1, -.5, 0, .5, 1)]; G_ = [rohr(mat('#5b1f1a', .4), [(x, y + .018, z) for x, y, z in P_], .058, n.kk, radien=[.5, .95, 1.1, .95, .5]), rohr(mat('#fffdf6', .15, coat=.6), [(x * .96, y - .008, z) for x, y, z in P_], .043, n.kk, radien=[.4, .95, 1.1, .95, .4])]
+    def f(t, k): q = clamp(sin((t - .25) * 4.5)); n.pose(t, (0, .2, .1), 0, kopf=(0, -2, 6), smile=1.3, auf=0, lid=.0, blinz=False, braue=(1, .2)); n.mund.hide_render = True; s_.scale = (max(.001, 1.5 * q),) * 3; s_.rotation_euler = (0, t * 2, 0); fahrt(ez(t, -.2, .9), ((0, -1.7, 1.3), (0, .2, 1.35), 26, -4), ((0, -1.15, 1.25), (0, .2, 1.28), 26, 3))
     return f
 @shot(W(8), W(9))
 def aufschreck():
