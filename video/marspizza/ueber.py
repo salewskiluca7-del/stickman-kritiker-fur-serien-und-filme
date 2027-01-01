@@ -25,7 +25,7 @@ def text(im, t):
     for h in H:
         if h[0][0][1] - .04 <= t: c = h
     if not c or t > W[-1][2] + .6: return
-    g, f, o = c; s = 62; ims = [wort(w, f, s) for w, _ in g]; L = sum(x.width - 20 for x in ims)
+    g, f, o = c; s = 78; ims = [wort(w, f, s) for w, _ in g]; L = sum(x.width - 20 for x in ims)
     if L > 960: s = int(s * 960 / L); ims = [wort(w, f, s) for w, _ in g]; L = sum(x.width - 20 for x in ims)
     x = (1080 - L) / 2 - 10; y = (.115 if o else .715) * 1920
     for p, (w, a) in zip(ims, g):
@@ -34,7 +34,7 @@ def text(im, t):
             q = min(1, .7 + .36 * k) if k < 1 else 1; q = 1.06 if .8 < k < 1.3 else q; r = p if q == 1 else p.resize((int(p.width * q), int(p.height * q)), Image.BICUBIC); im.alpha_composite(r, (max(0, int(x + (p.width - r.width) / 2)), int(y - r.height / 2)))
         x += p.width - 20
 RAHMEN = [(Z[7][1], Z[8][1], '29:12 LEFT', '#7dffcf'), (Z[24][1], Z[25][1], '211 DAYS LATE', '#ff5a5a'), (Z[37][1], Z[39][1], '212 DAYS LATE', '#ff5a5a')]
-fk = ImageFont.truetype('/dev/shm/fonts/fredoka.ttf', 40)
+fk = ImageFont.truetype('/dev/shm/fonts/fredoka.ttf', 46)
 def rahmen(im, t):
     for a, b, s, c in RAHMEN:
         if a - .06 <= t < b - .06:
@@ -42,7 +42,7 @@ def rahmen(im, t):
             for X, e in ((x0, 1), (x1, -1)):
                 for Y, v in ((y0, 1), (y1, -1)): d.line([(X, Y + 110 * v), (X, Y), (X + 110 * e, Y)], fill=l, width=8, joint='curve')
             if int(t * 2.5) % 2 == 0: d.ellipse((100, 303, 126, 329), fill='#ff3b3b')
-            d.text((140, 316), 'DELIVERY', font=fk, fill=l, anchor='lm'); d.text((980, 316), s, font=fk, fill=c, anchor='rm'); im.alpha_composite(o)
+            d.text((140, 316), 'DELIVERY', font=fk, fill=l, anchor='lm', stroke_width=4, stroke_fill='#15131c'); d.text((980, 316), s, font=fk, fill=c, anchor='rm', stroke_width=4, stroke_fill='#15131c'); im.alpha_composite(o)
 def bild(n, quelle):
     im = Image.open(quelle).convert('RGB').resize((1080, 1920), Image.LANCZOS).convert('RGBA'); t = n / 30; rahmen(im, t); text(im, t); return im.convert('RGB')
 if __name__ == '__main__':
