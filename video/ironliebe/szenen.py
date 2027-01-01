@@ -179,12 +179,12 @@ def was2():
 @shot(W(23), W(24))
 def gemein1():
     kai(); a = L.anzug()
-    def f(t, k): q = ez(t, .1, .5); a.pose(t, (0, 0, 0), lerp(40, 0, q), smile=.2, lid=.15, kopf=(0, 8, 8), blick=(0, -.5 * (1 - q)), hl=(-.05, -.5, .62), hr=(.05, -.5, .62), hl_a='zeig', hr_a='zeig'); fahrt(k, ((.1, -3.1, 1.5), (0, 0, 1.3), 26), ((0, -2.7, 1.5), (0, 0, 1.32), 26))
+    def f(t, k): q = ez(t, .1, .5); a.pose(t, (0, 0, 0), lerp(40, 0, q), smile=.2, lid=.15, kopf=(0, 8, 8), blick=(0, -.5 * (1 - q)), hl=(-.5, -.25, .72), hr=(.5, -.25, .72)); fahrt(k, ((.1, -3.1, 1.5), (0, 0, 1.3), 26), ((0, -2.7, 1.5), (0, 0, 1.32), 26))
     return f
 @shot(W(24), W(25))
 def gemein2():
     kai(); a = L.anzug()
-    def f(t, k): a.pose(t, (0, 0, 0), 0, auf=sp(t) * .8, smile=.5, lid=-.02, blinz=False, braue=(1.1, 1.5), kopf=(0, 7, 9), blick=(0, .35), hl=(-.08, -.5, .66), hr=(.08, -.5, .66), hl_a='zeig', hr_a='zeig'); puls(a, t); fahrt(k, ((0, -2.1, 1.75), (0, 0, 1.42), 26), ((0, -1.65, 1.7), (0, 0, 1.44), 26))
+    def f(t, k): a.pose(t, (0, 0, 0), 0, auf=sp(t) * .8, smile=.5, lid=-.02, blinz=False, braue=(1.1, 1.5), kopf=(0, 7, 9), blick=(0, .35), hl=(-.5, -.25, .78 + .05 * sp(t)), hr=(.5, -.25, .78 + .05 * sp(t))); puls(a, t); fahrt(k, ((0, -2.1, 1.75), (0, 0, 1.42), 26), ((0, -1.65, 1.7), (0, 0, 1.44), 26))
     return f
 def schalter(a):  # Aus-Knopf am Rücken
     g = leer(a.kw, (0, .25, .3), (rad(-80), 0, rad(180)) if 0 else (rad(-82), 0, 0)); zyl(mat('#f6f1e6', .4), .13, .05, g, (0, 0, 0)); k = zyl(mat('#ff3020', .2, coat=.8, emit=.8), .085, .09, g, (0, 0, .04)); t_ = text('OFF', .1, mat('#15131c', .5), a.kw, (0, .3, .13), (rad(90), 0, pi), font=F2, ex=.004); rbox(mat('#f6f1e6', .5), (.26, .02, .12), a.kw, (0, .285, .13), r=.01); return k
