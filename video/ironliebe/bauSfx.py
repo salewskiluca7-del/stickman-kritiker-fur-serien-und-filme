@@ -9,15 +9,15 @@ EZ = DUR - 1.25
 def schnarch(t0, d=.9, db=-20):
     n = int(d * SR); q = np.arange(n) / SR; add(bp(saw(58 + 8 * q, d) * (.5 + .5 * tone(27, d)) + .5 * noise(d), 90, 900) * env(n, .25, .3), t0, db)
 # Musik
-marimba(.05, W(3) - .1, 120, -15, G3); drohn(W(3), W(7), -17, 40); spann(W(3), W(6), -19, 40, 150); drohn(W(7), W(8), -20, 48)
+marimba(.05, W(3) - .1, 120, -15, G3); drohn(W(3), W(7), -17, 40); spann(W(3), W(6), -24, 40, 150); drohn(W(7), W(8), -20, 48)
 marimba(W(8), W(17) - .05, 124, -16, G3); drohn(W(17) + .6, W(19), -18, 38); marimba(W(20), W(25), 112, -17, G2); spann(W(25), W(27), -19, 44, 120)
 marimba(W(28), W(38) - .05, 126, -16, G3); zart(W(38), W(39), -20, [(57, 60, 64, 69)]); spann(W(39), W(41), -17, 40, 150); drohn(W(41), W(42), -19, 36); zart(W(42), W(45), -19, [(57, 60, 64, 69), (53, 57, 60, 65), (48, 52, 55, 60), (55, 59, 62, 67)]); zart(W(45), W(49), -20, [(57, 60, 64, 69), (53, 57, 60, 65), (48, 52, 55, 60), (55, 59, 62, 67)]); marimba(W(49), W(51), 124, -16, G3); marimba(W(53), DUR - .15, 124, -15, G3)
 # Effekte
 def jets(a, b, db=-19): d = b - a; n = int(d * SR); add(lp(noise(d), 1400) * env(n, .06, .15) + .25 * tone(95, d) * env(n, .06, .15), a, db)
 def herzchen(a, n=4, db=-23): [pop(a + .13 * k, db, 700 + 120 * k, 1500 + 160 * k) for k in range(n)]
 def blech(t0, db=-20): klirr(t0, db); thud(t0, db + 2, 170)
-[blech(.12 + .35 * k, -23) for k in range(2)]; herzchen(.1); quietsch(W(1) + .05, W(1) + .4, -23); herzchen(W(1) + .62, 5, -19); funkel(W(1) + .65, -18); whoosh(W(2) - .05, .7, -14); jets(W(2), W(3), -25); quiek(W(2) + .3, -20); quiek(W(2) + .95, -24)
-regen(W(3), W(7), -25); donner(W(3) + .2, -10, 2.0); whoosh(W(4) + .1, .35, -15); knistern(W(4), .8, -19); [whoosh(W(4) + .85 + .2 * k, .25, -27) for k in range(3)]; zap(W(5) + .1, -6); tap(W(5) + .12, -5); boom(W(5) + .12, -12, 1.0); zap(W(6) + .08, -4); donner(W(6) + .08, -4, 2.2); knistern(W(6) + .05, .7, -9); zisch(W(6) + .8, -18, .6)
+[blech(.12 + .35 * k, -23) for k in range(2)]; herzchen(.1); quietsch(W(1) + .05, W(1) + .4, -23); herzchen(W(1) + .62, 5, -19); funkel(W(1) + .65, -18); whoosh(W(2) - .05, .7, -14); jets(W(2), W(3), -25); quiek(W(2) + .3, -20); quiek(W(2) + .1, -24)
+regen(W(3), W(7), -29); donner(W(3) + .2, -10, 2.0); whoosh(W(4) + .1, .35, -15); knistern(W(4), .6, -22); zap(W(5) + .1, -6); tap(W(5) + .12, -5); boom(W(5) + .12, -12, 1.0); zap(W(6) + .08, -4); donner(W(6) + .08, -4, 2.2); knistern(W(6) + .05, .7, -9); zisch(W(6) + .8, -18, .6)
 summen(W(7), W(7) + .5, -22, 110); piep(W(7) + .4, -18, 900); piep(W(7) + .52, -17, 1350); klick(W(7) + .45, -12); funkel(W(7) + .55, -18); [hammer(W(8) + .1 + .3 * k, -27) for k in range(3)]; pop(W(9) + .32, -15, 400, 1300); herzchen(W(9) + .4, 3)
 blech(W(10) + .2, -23); funkel(W(10) + .5, -18); herzchen(W(10) + .7, 3, -28); tropf(W(11) + .2, -18); glocke(W(11) + .3, -21); zisch(W(11) + .3, -25, .7); [tap(W(12) + .3 * k, -19) for k in range(4)]; menge(W(12), W(13), -30); [blech(W(12) + .15 + .3 * k, -26) for k in range(4)]; quietsch(W(13) + .1, W(13) + .5, -20); herzchen(W(13) + .2, 5); ticken(W(14), W(15) - .05, -19, .3); quietsch(W(14) + .5, W(14) + .9, -27)
 whoosh(W(15), .4, -20); glocke(W(16) + .1, -16); funkel(W(16) + .3, -17); herzchen(W(16) + .35, 4)
