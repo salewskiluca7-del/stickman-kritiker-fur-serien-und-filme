@@ -28,3 +28,4 @@ produkt_alt.png
 video/flug/dl/
 video/flug/echt/*.png
 *.glb
+video/*/frames
